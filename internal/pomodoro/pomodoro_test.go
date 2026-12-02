@@ -1,0 +1,230 @@
+package pomodoro
+
+import (
+	"errors"
+	"io"
+	"io/fs"
+	"log/slog"
+	"reflect"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+type memStore struct {
+	st  State
+	has bool
+}
+
+func (m *memStore) Load() (State, error) {
+	if !m.has {
+		return State{}, fs.ErrNotExist
+	}
+	return m.st, nil
+}
+
+func (m *memStore) Save(s State) error {
+	m.st, m.has = s, true
+	return nil
+}
+
+type recHooks struct{ calls []string }
+
+func (r *recHooks) FocusStarted(time.Time) { r.calls = append(r.calls, "on") }
+func (r *recHooks) FocusStopped()          { r.calls = append(r.calls, "off") }
+func (r *recHooks) Notify(title, _ string) { r.calls = append(r.calls, "notify:"+title) }
+
+type clock struct{ t time.Time }
+
+func (c *clock) now() time.Time          { return c.t }
+func (c *clock) advance(d time.Duration) { c.t = c.t.Add(d) }
+
+func newTestService(t *testing.T) (*Service, *memStore, *recHooks, *clock) {
+	t.Helper()
+	store := &memStore{}
+	hooks := &recHooks{}
+	clk := &clock{t: time.Date(2026, 11, 30, 9, 0, 0, 0, time.Local)}
+	return New(store, hooks, slog.New(slog.NewTextHandler(io.Discard, nil)), clk.now), store, hooks, clk
+}
+
+func mustFn(t *testing.T) func(View, error) View {
+	return func(v View, err error) View {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		return v
+	}
+}
+
+func TestStartPauseResume(t *testing.T) {
+	must := mustFn(t)
+	s, _, hooks, clk := newTestService(t)
+
+	v := must(s.Start())
+	if v.Status != Running || v.RemainingMs != (50*time.Minute).Milliseconds() {
+		t.Fatalf("after start: %+v", v)
+	}
+	clk.advance(10 * time.Minute)
+	v = must(s.Pause())
+	if v.Status != Paused || v.RemainingMs != (40*time.Minute).Milliseconds() {
+		t.Fatalf("after pause: %+v", v)
+	}
+	clk.advance(5 * time.Minute)
+	v = must(s.Toggle())
+	if v.Status != Running || !v.EndsAt.Equal(clk.t.Add(40*time.Minute)) {
+		t.Fatalf("after resume: %+v", v)
+	}
+	if want := []string{"on", "off", "on"}; !reflect.DeepEqual(hooks.calls, want) {
+		t.Fatalf("hooks = %v, want %v", hooks.calls, want)
+	}
+}
+
+func TestFocusCompletionStartsBreakAutomatically(t *testing.T) {
+	must := mustFn(t)
+	s, _, hooks, clk := newTestService(t)
+	must(s.Start())
+	clk.advance(50 * time.Minute)
+	s.Tick()
+
+	v := s.View()
+	if v.Mode != ShortBreak || v.Status != Running || v.Sessions != 1 || v.TotalMs != (10*time.Minute).Milliseconds() {
+		t.Fatalf("after focus completion: %+v", v)
+	}
+	if want := []string{"on", "off", "notify:Focus selesai"}; !reflect.DeepEqual(hooks.calls, want) {
+		t.Fatalf("hooks = %v, want %v", hooks.calls, want)
+	}
+
+	clk.advance(10 * time.Minute)
+	s.Tick()
+	v = s.View()
+	if v.Mode != Focus || v.Status != Idle || v.RemainingMs != (50*time.Minute).Milliseconds() {
+		t.Fatalf("after break completion: %+v", v)
+	}
+}
+
+func TestLongBreakAfterFourSessions(t *testing.T) {
+	must := mustFn(t)
+	s, _, _, clk := newTestService(t)
+	for i := 1; i <= 4; i++ {
+		must(s.Start())
+		clk.advance(50 * time.Minute)
+		s.Tick()
+		v := s.View()
+		if i < 4 {
+			if v.Mode != ShortBreak || v.CyclePos != i {
+				t.Fatalf("session %d: %+v", i, v)
+			}
+			clk.advance(10 * time.Minute)
+			s.Tick()
+			continue
+		}
+		if v.Mode != LongBreak || v.CyclePos != SessionsPerCycle || v.TotalMs != (20*time.Minute).Milliseconds() {
+			t.Fatalf("session 4: %+v", v)
+		}
+	}
+}
+
+func TestExtendLimits(t *testing.T) {
+	must := mustFn(t)
+	s, _, _, clk := newTestService(t)
+	must(s.Start())
+	v := must(s.Extend(10 * time.Minute))
+	if v.TotalMs != (60*time.Minute).Milliseconds() || !v.EndsAt.Equal(clk.t.Add(60*time.Minute)) {
+		t.Fatalf("after extend: %+v", v)
+	}
+	for _, d := range []time.Duration{0, -time.Minute, 31 * time.Minute} {
+		if _, err := s.Extend(d); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("extend %s: err = %v, want ErrInvalid", d, err)
+		}
+	}
+	for range 12 {
+		s.Extend(10 * time.Minute)
+	}
+	if v := s.View(); v.TotalMs > maxPhase.Milliseconds() {
+		t.Fatalf("total exceeded max phase: %d", v.TotalMs)
+	}
+}
+
+func TestSkipAndPreset(t *testing.T) {
+	must := mustFn(t)
+	s, _, hooks, _ := newTestService(t)
+	must(s.Start())
+	v := must(s.Skip())
+	if v.Mode != ShortBreak || v.Status != Idle || v.Sessions != 0 {
+		t.Fatalf("after skip: %+v", v)
+	}
+	v = must(s.SetPreset(0))
+	if v.Preset != 0 || v.TotalMs != (5*time.Minute).Milliseconds() {
+		t.Fatalf("after preset: %+v", v)
+	}
+	if _, err := s.SetPreset(len(Presets)); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("invalid preset err = %v", err)
+	}
+	if want := []string{"on", "off"}; !reflect.DeepEqual(hooks.calls, want) {
+		t.Fatalf("hooks = %v, want %v", hooks.calls, want)
+	}
+}
+
+func TestDayRolloverResetsSessions(t *testing.T) {
+	must := mustFn(t)
+	s, _, _, clk := newTestService(t)
+	must(s.Start())
+	clk.advance(50 * time.Minute)
+	s.Tick()
+	if s.View().Sessions != 1 {
+		t.Fatal("expected one session")
+	}
+	clk.advance(24 * time.Hour)
+	if got := s.View().Sessions; got != 0 {
+		t.Fatalf("sessions after rollover = %d", got)
+	}
+}
+
+func TestRestoresPersistedState(t *testing.T) {
+	must := mustFn(t)
+	s, store, _, clk := newTestService(t)
+	must(s.Start())
+
+	restored := New(store, &recHooks{}, slog.New(slog.NewTextHandler(io.Discard, nil)), clk.now)
+	if v := restored.View(); v.Status != Running || v.Mode != Focus {
+		t.Fatalf("restored: %+v", v)
+	}
+
+	store.st.Mode = "bogus"
+	fresh := New(store, &recHooks{}, slog.New(slog.NewTextHandler(io.Discard, nil)), clk.now)
+	if v := fresh.View(); v.Status != Idle || v.Preset != defaultPreset {
+		t.Fatalf("invalid state should reset: %+v", v)
+	}
+}
+
+type countHooks struct{ on, off atomic.Int32 }
+
+func (c *countHooks) FocusStarted(time.Time) { c.on.Add(1) }
+func (c *countHooks) FocusStopped()          { c.off.Add(1) }
+func (c *countHooks) Notify(string, string)  {}
+
+func TestToggleIsAtomic(t *testing.T) {
+	hooks := &countHooks{}
+	at := time.Date(2026, 11, 30, 9, 0, 0, 0, time.Local)
+	s := New(&memStore{}, hooks, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return at })
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 250 {
+				if _, err := s.Toggle(); err != nil {
+					t.Error(err)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if got := hooks.on.Load() + hooks.off.Load(); got != 2000 || s.View().Status != Paused {
+		t.Fatalf("hooks fired %d times (want 2000), status %s", got, s.View().Status)
+	}
+}
