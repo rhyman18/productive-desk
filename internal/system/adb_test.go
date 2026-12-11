@@ -51,7 +51,7 @@ func TestADBActionsRejectUnknownSerial(t *testing.T) {
 	if err := a.Reconnect(context.Background(), "x"); err != ErrUnknownDevice {
 		t.Fatalf("reconnect err = %v", err)
 	}
-	a.refresh(context.Background())
+	a.Refresh(context.Background())
 	if s := a.Snapshot(); s.Error != "not_installed" || s.CanMirror || len(s.Devices) != 0 {
 		t.Fatalf("snapshot without adb = %+v", s)
 	}
@@ -167,7 +167,7 @@ func TestRefreshDoesNotStartServer(t *testing.T) {
 	run := &recordRunner{}
 	a := NewADB(run, fake, "/nonexistent/scrcpy", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	a.server = closedAddr(t)
-	a.refresh(context.Background())
+	a.Refresh(context.Background())
 	if s := a.Snapshot(); s.Error != "server_down" || len(run.calls) != 0 {
 		t.Fatalf("snapshot = %+v, calls = %q", s, run.calls)
 	}
@@ -204,7 +204,7 @@ func TestInstallAPKOpensScriptInItsFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	a = NewADB(run, "/sdk/adb", "/nonexistent/scrcpy", script, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	a.refresh(context.Background())
+	a.Refresh(context.Background())
 	if !a.Snapshot().CanInstall {
 		t.Fatal("snapshot should report canInstall")
 	}

@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"desk/internal/config"
-	"desk/internal/execx"
+	"app/internal/config"
+	"app/internal/execx"
 )
 
 type ServiceStatus struct {
@@ -64,11 +64,7 @@ func (p *Ports) Snapshot() []ServiceStatus {
 	return p.snap
 }
 
-func (p *Ports) Run(ctx context.Context, every time.Duration) {
-	poll(ctx, every, p.refresh)
-}
-
-func (p *Ports) refresh(ctx context.Context) {
+func (p *Ports) Refresh(ctx context.Context) {
 	containers, err := p.containers(ctx)
 	if (err != nil) != p.dockerFailed {
 		p.log.Info("docker engine", "reachable", err == nil, "err", err)

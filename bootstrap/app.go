@@ -53,5 +53,6 @@ func Options() laravel.Options {
 		Jobs:      jobs.All,
 
 		Services: laravel.BuildServices(services.New),
+		Ticks:    services.Ticks,
 	}
 }

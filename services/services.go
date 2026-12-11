@@ -4,17 +4,30 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"path/filepath"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
 	deskconfig "app/internal/config"
+	"app/internal/dashboard"
+	"app/internal/execx"
+	"app/internal/macos"
+	"app/internal/system"
 )
 
 type Services struct {
 	Dir   string
 	Cfg   deskconfig.Config
 	Token string
+
+	Mac       macos.Mac
+	Bluetooth *system.Bluetooth
+	Network   *system.Network
+	ADB       *system.ADB
+	Ports     *system.Ports
+	Dashboard *dashboard.Service
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -22,6 +35,21 @@ func New(env *config.Env, app *laravel.App) Services {
 	if err != nil {
 		// NOTE: bootstrap's Register hook already ran Load and aborted startup on this error.
 		slog.Error("desk config unavailable", "err", err)
+		return s
+	}
+	log := slog.New(defaultHandler{})
+	s.Mac = macos.Mac{Run: execx.OS{Timeout: 20 * time.Second}}
+	s.Bluetooth = system.NewBluetooth(s.Mac.Run, filepath.Join(s.Dir, "bt-battery.json"), log)
+	s.Network = system.NewNetwork(s.Mac.Run, log)
+	s.ADB = system.NewADB(s.Mac.Run, s.Cfg.AdbPath, s.Cfg.ScrcpyPath, s.Cfg.ApkInstallScript, log)
+	s.Ports = system.NewPorts(s.Mac.Run, s.Cfg.Services, s.Cfg.DockerSocket, log)
+	s.Dashboard = &dashboard.Service{
+		Bluetooth: s.Bluetooth,
+		Network:   s.Network,
+		ADB:       s.ADB,
+		Ports:     s.Ports,
+		Log:       log,
+		Now:       time.Now,
 	}
 	return s
 }

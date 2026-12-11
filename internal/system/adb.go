@@ -15,8 +15,8 @@ import (
 	"syscall"
 	"time"
 
-	"desk/internal/execx"
-	"desk/internal/macos"
+	"app/internal/execx"
+	"app/internal/macos"
 )
 
 var (
@@ -69,11 +69,7 @@ func (a *ADB) Snapshot() ADBSnapshot {
 	return a.snap
 }
 
-func (a *ADB) Run(ctx context.Context, every time.Duration) {
-	poll(ctx, every, a.refresh)
-}
-
-func (a *ADB) refresh(ctx context.Context) {
+func (a *ADB) Refresh(ctx context.Context) {
 	snap := ADBSnapshot{Devices: []AndroidDevice{}, CanMirror: fileExists(a.scrcpy), CanInstall: a.install != "" && fileExists(a.install)}
 	var runErr error
 	if !fileExists(a.adb) {
@@ -159,7 +155,7 @@ func (a *ADB) Connect(ctx context.Context, ip string, port int) error {
 		return ConnectError(msg)
 	}
 	a.log.Info("adb connect", "addr", addr, "result", msg)
-	a.refresh(ctx)
+	a.Refresh(ctx)
 	return nil
 }
 
@@ -185,7 +181,7 @@ func (a *ADB) Reconnect(ctx context.Context, serial string) error {
 		return fmt.Errorf("adb reconnect: %w", err)
 	}
 	a.log.Info("adb reconnect", "serial", serial)
-	a.refresh(ctx)
+	a.Refresh(ctx)
 	return nil
 }
 
