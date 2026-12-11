@@ -58,7 +58,10 @@ func NewDesk(t testing.TB, configure func(*deskconfig.Config), with ...laravelte
 		laraveltest.RefreshDatabase,
 	}, with...)
 
-	return laraveltest.New(t, bootstrap.Options(), with...)
+	client := laraveltest.New(t, bootstrap.Options(), with...)
+	// NOTE: no test may run a real macOS command; FakeMac swaps in a runner the test can inspect.
+	services.From(client.Context()).Mac.Run = &Runner{}
+	return client
 }
 
 // Do sends a request the way the dashboard does: to Host, with the API token unless headers

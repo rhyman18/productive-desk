@@ -1,7 +1,9 @@
 package feature_test
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	deskconfig "app/internal/config"
@@ -29,5 +31,22 @@ func TestADBActionsValidateBeforeRunningAnything(t *testing.T) {
 
 	if got := mac.All(); len(got) != 0 {
 		t.Fatalf("ran %q", got)
+	}
+}
+
+// NOTE: proves ADB runs its commands through the fake. The install script is empty on purpose: if the
+// fake did not reach ADB, this would open a real Terminal window that runs nothing.
+func TestADBActionsRunThroughTheFakeMac(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "install.sh")
+	if err := os.WriteFile(script, nil, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", t.TempDir())
+	client := tests.NewDesk(t, func(c *deskconfig.Config) { c.ApkInstallScript = script })
+	mac := tests.FakeMac(client)
+
+	tests.Do(client, "POST", "/api/adb/install", "", sameOrigin).AssertNoContent()
+	if got := mac.Calls("open"); len(got) != 1 || !strings.HasPrefix(got[0], "-a Terminal ") {
+		t.Fatalf("open calls = %q", got)
 	}
 }
