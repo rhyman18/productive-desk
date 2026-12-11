@@ -9,6 +9,7 @@ import (
 	"app/handlers/folderlaunches"
 	"app/handlers/pomodoroactions"
 	"app/handlers/projectlaunches"
+	"app/handlers/scratchpad"
 	"app/handlers/state"
 	"app/handlers/todaytasks"
 )
@@ -21,4 +22,6 @@ func API(route *routing.Router, cfg *config.Config) {
 	route.Post("/open/project/{name}", projectlaunches.Store)
 	route.Post("/open/done", donelaunches.Store)
 	route.Post("/today/{op}", todaytasks.Store)
+	route.Get("/scratch", scratchpad.Show)
+	route.Put("/scratch", scratchpad.Update)
 }

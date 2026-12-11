@@ -52,7 +52,6 @@ type Config struct {
 	ApkInstallScript string    `json:"apkInstallScript"`
 	Services         []Service `json:"services"`
 	DockerSocket     string    `json:"dockerSocket"`
-	ScratchFile      string    `json:"scratchFile"`
 }
 
 var idPattern = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
@@ -102,7 +101,6 @@ func Default() Config {
 			{Name: "Redis", Port: 6379},
 		},
 		DockerSocket: "/var/run/docker.sock",
-		ScratchFile:  "~/.config/desk/scratchpad.md",
 	}
 }
 
@@ -149,7 +147,6 @@ func (c *Config) expand(home string) {
 	c.AdbPath = expandHome(c.AdbPath, home)
 	c.ScrcpyPath = expandHome(c.ScrcpyPath, home)
 	c.ApkInstallScript = expandHome(c.ApkInstallScript, home)
-	c.ScratchFile = expandHome(c.ScratchFile, home)
 	c.DockerSocket = expandHome(c.DockerSocket, home)
 	for i := range c.Folders {
 		c.Folders[i].Path = expandHome(c.Folders[i].Path, home)
@@ -173,7 +170,7 @@ func (c Config) Validate() error {
 	if c.ProjectsLimit < 1 || c.ProjectsLimit > 20 {
 		return fmt.Errorf("projectsLimit must be between 1 and 20")
 	}
-	for name, p := range map[string]string{"projectsRoot": c.ProjectsRoot, "editorApp": c.EditorApp, "adbPath": c.AdbPath, "scrcpyPath": c.ScrcpyPath, "scratchFile": c.ScratchFile, "dockerSocket": c.DockerSocket} {
+	for name, p := range map[string]string{"projectsRoot": c.ProjectsRoot, "editorApp": c.EditorApp, "adbPath": c.AdbPath, "scrcpyPath": c.ScrcpyPath, "dockerSocket": c.DockerSocket} {
 		if !filepath.IsAbs(p) {
 			return fmt.Errorf("%s must be an absolute path or start with ~/", name)
 		}

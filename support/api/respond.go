@@ -11,6 +11,7 @@ import (
 	"app/internal/apps"
 	"app/internal/pomodoro"
 	"app/internal/projects"
+	"app/internal/scratch"
 	"app/internal/today"
 )
 
@@ -71,6 +72,10 @@ func classify(err error) Error {
 		return Error{http.StatusConflict, "task changed, refresh and try again"}
 	case errors.Is(err, today.ErrNoHistory):
 		return Error{http.StatusNotFound, "belum ada riwayat task"}
+	case errors.Is(err, scratch.ErrConflict):
+		return Error{http.StatusConflict, "catatan diubah di luar dashboard"}
+	case errors.Is(err, scratch.ErrTooLong):
+		return Error{http.StatusBadRequest, "catatan terlalu panjang (maks 8 KB)"}
 	default:
 		return Error{http.StatusInternalServerError, "internal error"}
 	}
