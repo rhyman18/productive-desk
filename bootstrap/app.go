@@ -11,7 +11,6 @@ import (
 	"app/database/migrations"
 	"app/database/schema"
 	"app/jobs"
-	"app/listeners"
 	"app/resources"
 	"app/routes"
 	"app/services"
@@ -47,10 +46,8 @@ func Options() laravel.Options {
 		Migrations: migrations.All,
 		Schema:     schema.Dumps,
 
-		Commands:  commands.All,
-		Schedule:  commands.Schedule,
-		Listeners: listeners.All,
-		Jobs:      jobs.All,
+		Commands: commands.All,
+		Jobs:     jobs.All,
 
 		Services: laravel.BuildServices(services.New),
 		Ticks:    services.Ticks,
