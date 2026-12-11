@@ -2,8 +2,10 @@ package feature_test
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"testing"
 
+	deskconfig "app/internal/config"
 	"app/tests"
 )
 
@@ -25,4 +27,22 @@ func TestState(t *testing.T) {
 		}
 	}
 	tests.Do(client, "GET", "/api/state", "", map[string]string{"X-Desk-Token": ""}).AssertUnauthorized()
+}
+
+func TestSystemPollersRunThroughTheFakeMac(t *testing.T) {
+	client := tests.NewDesk(t, func(c *deskconfig.Config) {
+		c.DockerSocket = filepath.Join(t.TempDir(), "docker.sock")
+	})
+	mac := tests.FakeMac(client)
+
+	for _, tick := range []string{"bluetooth", "network", "ports"} {
+		if err := client.Tick(tick); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, cmd := range []string{"system_profiler", "networksetup", "lsof"} {
+		if len(mac.Calls(cmd)) == 0 {
+			t.Errorf("%s did not reach the fake, which saw %q", cmd, mac.All())
+		}
+	}
 }

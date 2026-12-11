@@ -67,10 +67,11 @@ func New(env *config.Env, app *laravel.App) Services {
 	s.Google = &calendar.Google{SecretPath: filepath.Join(s.Dir, "google-client.json"), Tokens: calendar.DBStore{}}
 	s.Calendar = calendar.NewService(s.Google, s.Google, s.Cfg.CalendarID, s.Cfg.HolidayCalendar, 5*time.Minute, time.Now, log)
 	s.Projects = projects.New(s.Cfg.ProjectsRoot, s.Cfg.ProjectsLimit, s.Cfg.HiddenProjects, s.Apps)
-	s.Bluetooth = system.NewBluetooth(s.Mac.Run, filepath.Join(s.Dir, "bt-battery.json"), log)
-	s.Network = system.NewNetwork(s.Mac.Run, log)
-	s.ADB = system.NewADB(s.Mac.Run, s.Cfg.AdbPath, s.Cfg.ScrcpyPath, s.Cfg.ApkInstallScript, log)
-	s.Ports = system.NewPorts(s.Mac.Run, s.Cfg.Services, s.Cfg.DockerSocket, log)
+	run := macRunner{s.Mac}
+	s.Bluetooth = system.NewBluetooth(run, filepath.Join(s.Dir, "bt-battery.json"), log)
+	s.Network = system.NewNetwork(run, log)
+	s.ADB = system.NewADB(run, s.Cfg.AdbPath, s.Cfg.ScrcpyPath, s.Cfg.ApkInstallScript, log)
+	s.Ports = system.NewPorts(run, s.Cfg.Services, s.Cfg.DockerSocket, log)
 	s.Dashboard = &dashboard.Service{
 		Pomodoro:  s.Pomodoro,
 		Apps:      s.Apps,
@@ -109,6 +110,14 @@ func Load(env *config.Env) (Services, error) {
 		return Services{}, fmt.Errorf("api token: %w", err)
 	}
 	return Services{Dir: dir, Cfg: cfg, Token: token}, nil
+}
+
+// NOTE: reads Mac.Run on every call, so a runner swapped in after the services are built (the
+// tests' fake) also reaches the services that were given a runner rather than the Mac.
+type macRunner struct{ mac *macos.Mac }
+
+func (r macRunner) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	return r.mac.Run.Run(ctx, name, args...)
 }
 
 func From(ctx context.Context) *Services {

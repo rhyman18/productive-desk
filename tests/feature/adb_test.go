@@ -27,7 +27,7 @@ func TestADBActionsValidateBeforeRunningAnything(t *testing.T) {
 	tests.Do(client, "POST", "/api/adb/install", "", sameOrigin).AssertNotFound().AssertSee("apkInstallScript")
 	tests.Do(client, "POST", "/api/adb/start", "", map[string]string{"Sec-Fetch-Site": "cross-site"}).AssertForbidden()
 
-	if got := mac.Calls("open"); len(got) != 0 {
+	if got := mac.All(); len(got) != 0 {
 		t.Fatalf("ran %q", got)
 	}
 }

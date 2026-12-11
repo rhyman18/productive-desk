@@ -42,6 +42,16 @@ func (r *Runner) Calls(name string) []string {
 	return out
 }
 
+func (r *Runner) All() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]string, len(r.calls))
+	for i, c := range r.calls {
+		out[i] = strings.Join(c, " ")
+	}
+	return out
+}
+
 // FakeMac makes the client's app record macOS commands instead of running them.
 func FakeMac(client *laraveltest.Client) *Runner {
 	r := &Runner{}
