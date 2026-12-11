@@ -136,8 +136,10 @@
     <div class="card-h"><h2 id="hdlgtitle">History</h2><span class="card-meta"><span class="sub" id="hdlgcount"></span><button class="edit" id="hdlgclose" aria-label="Tutup"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></span></div>
     <div class="htools">
       <input type="search" id="hdlgq" maxlength="200" autocomplete="off" spellcheck="false" placeholder="Cari task…" aria-label="Cari task" autofocus>
-      <input type="date" id="hdlgday" aria-label="Filter tanggal">
-      <button class="edit" id="hdlgdayclear" aria-label="Tampilkan semua tanggal" title="Semua tanggal" hidden><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+      <input type="date" id="hdlgfrom" aria-label="Dari tanggal" title="Dari tanggal">
+      <span class="sub" aria-hidden="true">–</span>
+      <input type="date" id="hdlgto" aria-label="Sampai tanggal" title="Sampai tanggal">
+      <button class="edit" id="hdlgrangeclear" aria-label="Tampilkan semua tanggal" title="Semua tanggal" hidden><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="tdlg-list hist" id="hdlglist" tabindex="0" aria-labelledby="hdlgtitle"></div>
     <div class="hpager" id="hdlgpager" hidden>

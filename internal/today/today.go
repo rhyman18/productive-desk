@@ -51,10 +51,11 @@ type Day struct {
 }
 
 // NOTE: Search matches part of a task's text and ignores case for ASCII letters only, as SQLite's
-// lower() does; Day is a YYYY-MM-DD date or empty; Page is 1-based.
+// lower() does; From and To are inclusive YYYY-MM-DD dates or empty; Page is 1-based.
 type HistoryQuery struct {
 	Search string
-	Day    string
+	From   string
+	To     string
 	Page   int
 }
 
@@ -166,8 +167,11 @@ func (s *Service) History(ctx context.Context, q HistoryQuery) (HistoryPage, err
 			if q.Search != "" {
 				b = b.WhereRaw("instr(lower(text), lower(?)) > 0", q.Search)
 			}
-			if q.Day != "" {
-				b = b.WhereEq("day", q.Day)
+			if q.From != "" {
+				b = b.Where("day", ">=", q.From)
+			}
+			if q.To != "" {
+				b = b.Where("day", "<=", q.To)
 			}
 			return b
 		}

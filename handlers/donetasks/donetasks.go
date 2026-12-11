@@ -17,14 +17,17 @@ const maxSearch = 200
 
 func Index(r *web.Request) *web.Response {
 	params := r.URL.Query()
-	q := today.HistoryQuery{Search: strings.Join(strings.Fields(params.Get("q")), " "), Day: params.Get("day"), Page: 1}
+	q := today.HistoryQuery{Search: strings.Join(strings.Fields(params.Get("q")), " "), From: params.Get("from"), To: params.Get("to"), Page: 1}
 	if utf8.RuneCountInString(q.Search) > maxSearch {
 		return api.Fail(r, api.BadRequest("search is too long"))
 	}
-	if q.Day != "" {
-		if _, err := time.Parse(time.DateOnly, q.Day); err != nil {
-			return api.Fail(r, api.BadRequest("day must look like 2026-12-01"))
+	for _, d := range []string{q.From, q.To} {
+		if _, err := time.Parse(time.DateOnly, d); d != "" && err != nil {
+			return api.Fail(r, api.BadRequest("dates must look like 2026-12-01"))
 		}
+	}
+	if q.From != "" && q.To != "" && q.From > q.To {
+		return api.Fail(r, api.BadRequest("from must not be after to"))
 	}
 	if v := params.Get("page"); v != "" {
 		page, err := strconv.Atoi(v)

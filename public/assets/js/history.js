@@ -1,7 +1,7 @@
 import { $, el, icon, pickIcon, action, now, dateKey, DAYS, MONTHS } from './util.js';
 import { TASK_ICONS, inlineInput } from './today.js';
 
-const filters = { q: '', day: '', page: 1 };
+const filters = { q: '', from: '', to: '', page: 1 };
 let lastPage = null;
 let loadSeq = 0;
 let searchTimer;
@@ -44,14 +44,14 @@ function render(page) {
   lastPage = page;
   filters.page = page.page;
   const rows = page.days.flatMap((d) => [el('h3', { class: 'hday' }, dayLabel(d.day)), ...d.tasks.map(taskRow)]);
-  const empty = filters.q || filters.day ? 'Tidak ada task yang cocok' : 'Belum ada task yang selesai';
+  const empty = filters.q || filters.from || filters.to ? 'Tidak ada task yang cocok' : 'Belum ada task yang selesai';
   $('hdlglist').replaceChildren(...(rows.length ? rows : [el('div', { class: 'todo ph' }, empty)]));
   $('hdlgcount').textContent = page.taskCount ? `${page.taskCount} done · ${page.dayCount} ${page.dayCount === 1 ? 'day' : 'days'}` : '';
   $('hdlgpager').hidden = page.pages <= 1;
   $('hdlgpage').textContent = `${page.page} / ${page.pages}`;
   $('hdlgnewer').disabled = page.page <= 1;
   $('hdlgolder').disabled = page.page >= page.pages;
-  $('hdlgdayclear').hidden = !filters.day;
+  $('hdlgrangeclear').hidden = !filters.from && !filters.to;
 }
 
 // NOTE: searching fires a request per pause in typing, so only the newest response may render.
@@ -59,11 +59,21 @@ async function load() {
   const seq = ++loadSeq;
   const params = new URLSearchParams({ page: String(filters.page) });
   if (filters.q) params.set('q', filters.q);
-  if (filters.day) params.set('day', filters.day);
+  if (filters.from) params.set('from', filters.from);
+  if (filters.to) params.set('to', filters.to);
   const page = await action(`/api/done?${params}`, undefined, 'GET');
   if (seq !== loadSeq || !Array.isArray(page?.days)) return false;
   render(page);
   return true;
+}
+
+// NOTE: a reversed range is swapped in the request only (the server rejects it). The inputs and their
+// min/max are never changed here: Chrome fires change per typed segment and drops a half-typed year
+// when either is rewritten.
+function readRange() {
+  const from = $('hdlgfrom').value;
+  const to = $('hdlgto').value;
+  return from && to && from > to ? { from: to, to: from } : { from, to };
 }
 
 async function show(changes) {
@@ -73,9 +83,10 @@ async function show(changes) {
 
 async function openHistory() {
   $('hdlgq').value = '';
-  $('hdlgday').value = '';
-  $('hdlgday').max = dateKey(now());
-  Object.assign(filters, { q: '', day: '', page: 1 });
+  $('hdlgfrom').value = '';
+  $('hdlgto').value = '';
+  $('hdlgfrom').max = $('hdlgto').max = dateKey(now());
+  Object.assign(filters, { q: '', from: '', to: '', page: 1 });
   if (!(await load())) return;
   if (!$('histdlg').open) $('histdlg').showModal();
   $('hdlglist').scrollTop = 0;
@@ -87,10 +98,11 @@ $('hdlgq').addEventListener('input', () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => show({ q: $('hdlgq').value.trim(), page: 1 }), 250);
 });
-$('hdlgday').addEventListener('change', () => show({ day: $('hdlgday').value, page: 1 }));
-$('hdlgdayclear').addEventListener('click', () => {
-  $('hdlgday').value = '';
-  show({ day: '', page: 1 });
+for (const id of ['hdlgfrom', 'hdlgto']) $(id).addEventListener('change', () => show({ ...readRange(), page: 1 }));
+$('hdlgrangeclear').addEventListener('click', () => {
+  $('hdlgfrom').value = '';
+  $('hdlgto').value = '';
+  show({ from: '', to: '', page: 1 });
 });
 $('hdlgnewer').addEventListener('click', () => show({ page: (lastPage?.page ?? 1) - 1 }));
 $('hdlgolder').addEventListener('click', () => show({ page: (lastPage?.page ?? 1) + 1 }));
