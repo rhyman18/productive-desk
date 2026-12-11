@@ -121,7 +121,7 @@ function renderToday(today) {
   todayData = today;
   const dlg = $('todaydlg');
   if (!today) {
-    $('todolist').replaceChildren(el('div', { class: 'empty' }, 'today.md tidak bisa dibaca'));
+    $('todolist').replaceChildren(el('div', { class: 'empty' }, 'Daftar task tidak bisa dibaca'));
     $('todaycount').textContent = '';
     $('todaymore').hidden = true;
     $('todaynext').replaceChildren();
