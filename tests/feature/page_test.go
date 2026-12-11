@@ -1,7 +1,10 @@
 package feature_test
 
 import (
+	"bytes"
+	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
 
 	"app/services"
@@ -51,4 +54,23 @@ func TestGuards(t *testing.T) {
 	tests.Do(client, "GET", "/api/nope", "", map[string]string{"X-Desk-Token": ""}).
 		AssertExactJSON(map[string]string{"error": "unauthorized"}).
 		AssertHeader("Cache-Control", "no-store")
+}
+
+func TestRequestsThatChangeOrFailAreLogged(t *testing.T) {
+	client := tests.New(t)
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	tests.Do(client, "GET", "/api/state", "", nil).AssertOK()
+	tests.Do(client, "GET", "/api/state", "", map[string]string{"X-Desk-Token": "nope"}).AssertUnauthorized()
+	tests.Do(client, "PUT", "/api/scratch", `{"text":"x","version":""}`, map[string]string{"Content-Type": "application/json"}).AssertOK()
+
+	logs := buf.String()
+	if strings.Count(logs, `msg="http request"`) != 2 ||
+		!strings.Contains(logs, "method=GET path=/api/state status=401") ||
+		!strings.Contains(logs, "method=PUT path=/api/scratch status=200") {
+		t.Fatalf("access log:\n%s", logs)
+	}
 }

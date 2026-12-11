@@ -34,7 +34,7 @@ func Options() laravel.Options {
 				middleware.TrimStrings{},
 				middleware.ConvertEmptyStrings{},
 			)
-			m.Global.Prepend(api.Headers{}, api.HostGuard{Port: cfg.Server.Port})
+			m.Global.Prepend(api.AccessLog{}, api.Headers{}, api.HostGuard{Port: cfg.Server.Port})
 			m.API.Append(api.Guard{Port: cfg.Server.Port})
 		},
 		Register: func(app *laravel.Registrar) error {
