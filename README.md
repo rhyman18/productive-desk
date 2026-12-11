@@ -99,7 +99,7 @@ Task hari ini dan langkah **Next** disimpan di database. Semua diedit langsung d
 
 - Tombol daftar di ujung baris **Next** memindahkan isi Next menjadi task baru, lalu mengosongkan Next. Ini hanya terjadi kalau kamu klik.
 
-Saat hari berganti, task yang sudah dicentang dipindahkan ke arsip task selesai di bawah tanggalnya, jadi riwayatnya tetap ada. Task yang belum selesai dan Next tidak diubah. Ini terjadi otomatis pertama kali dashboard membaca daftar di hari yang baru. Tombol History membuka panel berisi arsip itu, dikelompokkan per tanggal dengan hari terbaru di atas.
+Saat hari berganti, task yang sudah dicentang dipindahkan ke arsip task selesai di bawah tanggalnya, jadi riwayatnya tetap ada. Task yang belum selesai dan Next tidak diubah. Ini terjadi otomatis pertama kali dashboard membaca daftar di hari yang baru. Tombol History membuka panel berisi arsip itu, dikelompokkan per tanggal dengan hari terbaru di atas, 3 hari per halaman. Di panel itu task bisa dicari, difilter per tanggal, diedit (klik teksnya), dan dihapus (tombol ×); status selesainya tidak bisa diubah.
 
 Kalau daftar berubah dari tab lain di antara dua klik, dashboard menolak perubahan yang bentrok dan minta refresh. Ikon dipilih dari kata kunci (fix/bug, review/PR, deploy, test, ...).
 

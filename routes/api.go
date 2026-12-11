@@ -34,6 +34,8 @@ func API(route *routing.Router, cfg *config.Config) {
 	route.Post("/open/project/{name}", projectlaunches.Store)
 	route.Post("/today/{op}", todaytasks.Store)
 	route.Get("/done", donetasks.Index)
+	route.Put("/done/{id}", donetasks.Update)
+	route.Delete("/done/{id}", donetasks.Destroy)
 	route.Post("/adb/connect", adbconnections.Store)
 	route.Post("/adb/start", adbservers.Store)
 	route.Post("/adb/install", apkinstalls.Store)

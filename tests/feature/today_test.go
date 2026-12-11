@@ -4,6 +4,7 @@ import (
 	"io"
 	"log/slog"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -52,24 +53,85 @@ func TestTodayTasks(t *testing.T) {
 	client.AssertDatabaseHas("tasks", db.Values{"text": "First task", "done": true})
 }
 
-func TestDoneHistoryListsTheArchiveNewestDayFirst(t *testing.T) {
+func TestDoneHistoryPagesSearchesAndFilters(t *testing.T) {
 	client := tests.New(t)
 	tests.FakeMac(client)
-	history := func() *webtest.Response { return tests.Do(client, "GET", "/api/done", "", nil) }
+	history := func(query string) *webtest.Response { return tests.Do(client, "GET", "/api/done"+query, "", nil) }
 
-	history().AssertOK().AssertExactJSON(map[string]any{"days": []any{}})
+	history("").AssertOK().AssertExactJSON(map[string]any{"days": []any{}, "page": 1, "pages": 1, "taskCount": 0, "dayCount": 0})
 
-	for _, row := range []models.DoneTask{{Day: "2026-12-01", Text: "Fix bug"}, {Day: "2026-12-03", Text: "Review PR"}, {Day: "2026-12-01", Text: "Deploy"}} {
+	seed := []models.DoneTask{
+		{Day: "2026-12-01", Text: "Fix bug"}, {Day: "2026-12-05", Text: "Ship 100% done"}, {Day: "2026-12-01", Text: "Deploy"},
+		{Day: "2026-12-02", Text: "fix login"}, {Day: "2026-12-03", Text: "Review PR"}, {Day: "2026-12-04", Text: "Meet team"},
+		{Day: "2026-12-05", Text: "Write notes"},
+	}
+	ids := map[string]int64{}
+	for _, row := range seed {
 		if err := model.Create(client.Context(), &row); err != nil {
 			t.Fatal(err)
 		}
+		ids[row.Text] = row.ID
 	}
-	history().AssertOK().AssertExactJSON(map[string]any{"days": []any{
-		map[string]any{"day": "2026-12-03", "tasks": []any{"Review PR"}},
-		map[string]any{"day": "2026-12-01", "tasks": []any{"Fix bug", "Deploy"}},
-	}})
+	task := func(text string) map[string]any { return map[string]any{"id": ids[text], "text": text} }
+	day := func(d string, tasks ...map[string]any) map[string]any {
+		list := make([]any, len(tasks))
+		for i, t := range tasks {
+			list[i] = t
+		}
+		return map[string]any{"day": d, "tasks": list}
+	}
+
+	first := map[string]any{"days": []any{
+		day("2026-12-05", task("Ship 100% done"), task("Write notes")), day("2026-12-04", task("Meet team")), day("2026-12-03", task("Review PR")),
+	}, "page": 1, "pages": 2, "taskCount": 7, "dayCount": 5}
+	history("").AssertOK().AssertExactJSON(first)
+	last := map[string]any{"days": []any{
+		day("2026-12-02", task("fix login")), day("2026-12-01", task("Fix bug"), task("Deploy")),
+	}, "page": 2, "pages": 2, "taskCount": 7, "dayCount": 5}
+	history("?page=2").AssertOK().AssertExactJSON(last)
+	history("?page=9").AssertOK().AssertExactJSON(last)
+
+	history("?q=%20%20FIX%20").AssertOK().AssertExactJSON(map[string]any{"days": []any{
+		day("2026-12-02", task("fix login")), day("2026-12-01", task("Fix bug")),
+	}, "page": 1, "pages": 1, "taskCount": 2, "dayCount": 2})
+	history("?q=%25").AssertOK().AssertJSONPath("taskCount", 1).AssertJSONPath("days.0.tasks.0.text", "Ship 100% done")
+	history("?q=_").AssertOK().AssertJSONPath("taskCount", 0)
+	history("?day=2026-12-01").AssertOK().AssertJSONPath("taskCount", 2).AssertJSONCount("days", 1)
+	history("?day=2026-12-01&q=deploy").AssertOK().AssertJSONPath("taskCount", 1).AssertJSONPath("days.0.tasks.0.text", "Deploy")
+
+	history("?day=2026-13-01").AssertBadRequest().AssertExactJSON(map[string]string{"error": "day must look like 2026-12-01"})
+	history("?day=1%20Dec").AssertBadRequest()
+	history("?page=0").AssertBadRequest()
+	history("?page=x").AssertBadRequest()
+	history("?q=" + strings.Repeat("a", 201)).AssertBadRequest()
 	tests.Do(client, "GET", "/api/done", "", map[string]string{"X-Desk-Token": ""}).AssertUnauthorized()
 	tests.Do(client, "POST", "/api/open/done", "", sameOrigin).AssertNotFound()
+}
+
+func TestDoneTasksCanBeEditedAndDeleted(t *testing.T) {
+	client := tests.New(t)
+	tests.FakeMac(client)
+	row := models.DoneTask{Day: "2026-12-01", Text: "Fix bug"}
+	if err := model.Create(client.Context(), &row); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/done/" + strconv.FormatInt(row.ID, 10)
+
+	tests.Do(client, "PUT", path, `{"text":"  Fix   login bug "}`, sameOrigin).AssertNoContent()
+	client.AssertDatabaseHas("done_tasks", db.Values{"id": row.ID, "day": "2026-12-01", "text": "Fix login bug"})
+	tests.Do(client, "PUT", path, `{"text":"   "}`, sameOrigin).AssertBadRequest()
+	tests.Do(client, "PUT", path, `{"text":"`+strings.Repeat("é", 201)+`"}`, sameOrigin).AssertBadRequest()
+	tests.Do(client, "PUT", path, `{"text":"x","done":false}`, sameOrigin).AssertBadRequest()
+	tests.Do(client, "PUT", "/api/done/999", `{"text":"x"}`, sameOrigin).AssertNotFound()
+	tests.Do(client, "PUT", "/api/done/abc", `{"text":"x"}`, sameOrigin).AssertBadRequest().AssertExactJSON(map[string]string{"error": "invalid task id"})
+	tests.Do(client, "PUT", path, `{"text":"x"}`, map[string]string{"Sec-Fetch-Site": "cross-site"}).AssertForbidden()
+	client.AssertDatabaseHas("done_tasks", db.Values{"id": row.ID, "text": "Fix login bug"})
+
+	tests.Do(client, "DELETE", path, "", map[string]string{"Sec-Fetch-Site": "cross-site"}).AssertForbidden()
+	tests.Do(client, "DELETE", path, "", sameOrigin).AssertNoContent()
+	client.AssertDatabaseEmpty("done_tasks")
+	tests.Do(client, "DELETE", path, "", sameOrigin).AssertNotFound()
+	tests.Do(client, "DELETE", "/api/done/0", "", sameOrigin).AssertBadRequest()
 }
 
 func TestTodayRolloverArchivesDoneTasksOnNewDay(t *testing.T) {
@@ -106,11 +168,17 @@ func TestTodayRolloverArchivesDoneTasksOnNewDay(t *testing.T) {
 	client.AssertDatabaseCount("done_tasks", 2)
 
 	day = day.Add(48 * time.Hour)
-	history, err := s.History(ctx)
+	history, err := s.History(ctx, today.HistoryQuery{Page: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []today.Day{{Day: "2026-12-02", Tasks: []string{"Prioritas 2"}}, {Day: "2026-12-01", Tasks: []string{"Prioritas 1", "Prioritas 3"}}}; !reflect.DeepEqual(history, want) {
+	var archived []string
+	for _, d := range history.Days {
+		for _, task := range d.Tasks {
+			archived = append(archived, d.Day+" "+task.Text)
+		}
+	}
+	if want := []string{"2026-12-02 Prioritas 2", "2026-12-01 Prioritas 1", "2026-12-01 Prioritas 3"}; !reflect.DeepEqual(archived, want) {
 		t.Fatalf("history must roll over first: %+v", history)
 	}
 	if got := must(s.Read(ctx)); len(got.Tasks) != 0 {

@@ -3,6 +3,7 @@ import { renderClock, renderGrid, renderAgenda, refreshCalendar } from './js/cal
 import { updatePomodoro } from './js/pomodoro.js';
 import { updateApps, updateFolders, updateProjects } from './js/launch.js';
 import { updateToday } from './js/today.js';
+import './js/history.js';
 import { updateBluetooth, updateNetwork } from './js/connections.js';
 import { updateTools } from './js/tools.js';
 import { loadScratch } from './js/scratch.js';

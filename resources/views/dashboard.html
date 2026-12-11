@@ -133,8 +133,18 @@
     <div class="tdlg-list" id="tdlglist"></div>
   </dialog>
   <dialog class="card tdlg" id="histdlg" closedby="any" aria-labelledby="hdlgtitle">
-    <div class="card-h"><h2 id="hdlgtitle">History</h2><span class="card-meta"><span class="sub" id="hdlgcount"></span><button class="edit" id="hdlgclose" aria-label="Tutup" autofocus><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></span></div>
+    <div class="card-h"><h2 id="hdlgtitle">History</h2><span class="card-meta"><span class="sub" id="hdlgcount"></span><button class="edit" id="hdlgclose" aria-label="Tutup"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></span></div>
+    <div class="htools">
+      <input type="search" id="hdlgq" maxlength="200" autocomplete="off" spellcheck="false" placeholder="Cari task…" aria-label="Cari task" autofocus>
+      <input type="date" id="hdlgday" aria-label="Filter tanggal">
+      <button class="edit" id="hdlgdayclear" aria-label="Tampilkan semua tanggal" title="Semua tanggal" hidden><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
     <div class="tdlg-list hist" id="hdlglist" tabindex="0" aria-labelledby="hdlgtitle"></div>
+    <div class="hpager" id="hdlgpager" hidden>
+      <button class="linkbtn" id="hdlgnewer"><svg class="ic" aria-hidden="true"><use href="#i-chevron-left"/></svg>Newer</button>
+      <span class="sub tnum" id="hdlgpage"></span>
+      <button class="linkbtn" id="hdlgolder">Older<svg class="ic" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+    </div>
   </dialog>
   <div class="toast" id="toast" role="status" hidden></div>
 </div>

@@ -22,7 +22,10 @@ var (
 	ErrInvalidText = errors.New("task text must be 1-200 characters")
 )
 
-const maxText = 200
+const (
+	maxText            = 200
+	HistoryDaysPerPage = 3
+)
 
 var template = []string{"Prioritas 1", "Prioritas 2", "Prioritas 3"}
 
@@ -37,9 +40,30 @@ type Today struct {
 	Next  string `json:"next"`
 }
 
+type DoneTask struct {
+	ID   int64  `json:"id"`
+	Text string `json:"text"`
+}
+
 type Day struct {
-	Day   string   `json:"day"`
-	Tasks []string `json:"tasks"`
+	Day   string     `json:"day"`
+	Tasks []DoneTask `json:"tasks"`
+}
+
+// NOTE: Search matches part of a task's text and ignores case for ASCII letters only, as SQLite's
+// lower() does; Day is a YYYY-MM-DD date or empty; Page is 1-based.
+type HistoryQuery struct {
+	Search string
+	Day    string
+	Page   int
+}
+
+type HistoryPage struct {
+	Days      []Day `json:"days"`
+	Page      int   `json:"page"`
+	Pages     int   `json:"pages"`
+	TaskCount int   `json:"taskCount"`
+	DayCount  int   `json:"dayCount"`
 }
 
 type Service struct {
@@ -131,24 +155,83 @@ func (s *Service) SetNext(ctx context.Context, text string) (Today, error) {
 }
 
 // NOTE: rolls the list over first, so the tasks finished yesterday show even before the dashboard
-// has read today's list.
-func (s *Service) History(ctx context.Context) ([]Day, error) {
+// has read today's list. A page beyond the last one is served as the last page.
+func (s *Service) History(ctx context.Context, q HistoryQuery) (HistoryPage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.rollover(ctx)
-	rows, err := model.Query[models.DoneTask]().OrderByDesc("day").OrderBy("id").Get(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("load done tasks: %w", err)
-	}
-	days := []Day{}
-	for _, r := range rows {
-		if n := len(days); n == 0 || days[n-1].Day != r.Day {
-			days = append(days, Day{Day: r.Day})
+	return db.TransactionValue(ctx, func(ctx context.Context) (HistoryPage, error) {
+		matching := func() *model.Builder[models.DoneTask] {
+			b := model.Query[models.DoneTask]()
+			if q.Search != "" {
+				b = b.WhereRaw("instr(lower(text), lower(?)) > 0", q.Search)
+			}
+			if q.Day != "" {
+				b = b.WhereEq("day", q.Day)
+			}
+			return b
 		}
-		last := &days[len(days)-1]
-		last.Tasks = append(last.Tasks, r.Text)
+		page := HistoryPage{Days: []Day{}}
+		var err error
+		if page.TaskCount, err = matching().Count(ctx); err != nil {
+			return HistoryPage{}, fmt.Errorf("count done tasks: %w", err)
+		}
+		if page.DayCount, err = matching().CountDistinct(ctx, "day"); err != nil {
+			return HistoryPage{}, fmt.Errorf("count done days: %w", err)
+		}
+		page.Pages = max(1, (page.DayCount+HistoryDaysPerPage-1)/HistoryDaysPerPage)
+		page.Page = min(max(q.Page, 1), page.Pages)
+		days, err := matching().Distinct().OrderByDesc("day").Limit(HistoryDaysPerPage).Offset((page.Page - 1) * HistoryDaysPerPage).Pluck[string](ctx, "day")
+		if err != nil {
+			return HistoryPage{}, fmt.Errorf("load done days: %w", err)
+		}
+		if len(days) == 0 {
+			return page, nil
+		}
+		rows, err := matching().WhereIn("day", days).OrderByDesc("day").OrderBy("id").Get(ctx)
+		if err != nil {
+			return HistoryPage{}, fmt.Errorf("load done tasks: %w", err)
+		}
+		for _, r := range rows {
+			if n := len(page.Days); n == 0 || page.Days[n-1].Day != r.Day {
+				page.Days = append(page.Days, Day{Day: r.Day})
+			}
+			last := &page.Days[len(page.Days)-1]
+			last.Tasks = append(last.Tasks, DoneTask{ID: r.ID, Text: r.Text})
+		}
+		return page, nil
+	})
+}
+
+func (s *Service) EditDone(ctx context.Context, id int64, text string) error {
+	clean, err := cleanText(text, false)
+	if err != nil {
+		return err
 	}
-	return days, nil
+	row, err := model.Query[models.DoneTask]().Find(ctx, id)
+	if db.IsNotFound(err) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("load done task: %w", err)
+	}
+	if err := model.Update(ctx, &row, db.Values{"text": clean}); err != nil {
+		return fmt.Errorf("edit done task: %w", err)
+	}
+	s.log.InfoContext(ctx, "done task edited", "id", id, "day", row.Day)
+	return nil
+}
+
+func (s *Service) RemoveDone(ctx context.Context, id int64) error {
+	n, err := model.Query[models.DoneTask]().WhereEq("id", id).Delete(ctx)
+	if err != nil {
+		return fmt.Errorf("delete done task: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	s.log.InfoContext(ctx, "done task deleted", "id", id)
+	return nil
 }
 
 func (s *Service) modify(ctx context.Context, fn func(context.Context, []models.Task, *models.TodayList) error) (Today, error) {

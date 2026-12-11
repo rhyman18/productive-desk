@@ -1,6 +1,6 @@
-import { $, el, icon, pickIcon, action, rendered, renderIfChanged, refreshState, now, DAYS, MONTHS } from './util.js';
+import { $, el, icon, pickIcon, action, rendered, renderIfChanged, refreshState } from './util.js';
 
-const TASK_ICONS = [
+export const TASK_ICONS = [
   [/fix|bug|error|hotfix/i, 'bug'],
   [/review|\bpr\b|pull request/i, 'git-pull-request'],
   [/\bbuild\b|\bapk\b/i, 'hammer'],
@@ -32,14 +32,14 @@ async function todayOp(op, body) {
   else refreshState();
 }
 
-function inlineInput(value, placeholder, onCommit) {
+export function inlineInput(value, placeholder, onCommit, onCancel = cancelEdit) {
   const input = el('input', { class: 'edit-input', type: 'text', value, placeholder, maxlength: '200', 'aria-label': placeholder });
   let settled = false;
   const finish = (save) => {
     if (settled) return;
     settled = true;
     if (save) onCommit(input.value.trim());
-    else cancelEdit();
+    else onCancel();
   };
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); finish(true); }
@@ -156,34 +156,6 @@ function renderToday(today) {
   $('todaynext').replaceChildren(...[el('b', {}, 'Next'), next, today.next ? promote : null].filter(Boolean));
 }
 
-function dayLabel(key) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
-  if (!m) return key;
-  const date = new Date(+m[1], +m[2] - 1, +m[3]);
-  const year = date.getFullYear() === now().getFullYear() ? '' : ` ${date.getFullYear()}`;
-  return `${DAYS[date.getDay()]}, ${date.getDate()} ${MONTHS[date.getMonth()]}${year}`;
-}
-
-function historyDay(day) {
-  return [
-    el('h3', { class: 'hday' }, dayLabel(day.day)),
-    ...day.tasks.map((text) => el('div', { class: 'todo done' },
-      el('span', { class: 'box', 'aria-hidden': 'true' }),
-      icon(pickIcon(TASK_ICONS, text, 'circle-dot')),
-      el('span', { class: 'tx', title: text }, text))),
-  ];
-}
-
-async function openHistory() {
-  const days = (await action('/api/done', undefined, 'GET'))?.days;
-  if (!Array.isArray(days)) return;
-  const total = days.reduce((n, d) => n + d.tasks.length, 0);
-  $('hdlgcount').textContent = total ? `${total} done · ${days.length} days` : '';
-  $('hdlglist').replaceChildren(...(days.length ? days.flatMap(historyDay) : [el('div', { class: 'todo ph' }, 'Belum ada task yang selesai')]));
-  if (!$('histdlg').open) $('histdlg').showModal();
-  $('hdlglist').scrollTop = 0;
-}
-
 // NOTE: the Today card fills its column, so the number of task rows follows the card's height
 // (fewer on days the calendar agenda is long) instead of a fixed five.
 new ResizeObserver(() => {
@@ -200,8 +172,6 @@ export function updateToday(today) {
   if (!todayEditing) renderIfChanged('today', today, renderToday);
 }
 
-$('todayhist').addEventListener('click', openHistory);
-$('hdlgclose').addEventListener('click', () => $('histdlg').close());
 $('todayadd').addEventListener('click', addTaskFromCard);
 $('todaymore').addEventListener('click', openTodayDialog);
 $('tdlgadd').addEventListener('click', () => addTask($('tdlglist')));
