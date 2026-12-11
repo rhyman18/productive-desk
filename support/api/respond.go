@@ -11,6 +11,7 @@ import (
 	"app/internal/apps"
 	"app/internal/pomodoro"
 	"app/internal/projects"
+	"app/internal/today"
 )
 
 type Error struct {
@@ -60,10 +61,16 @@ func Fail(r *web.Request, err error) *web.Response {
 
 func classify(err error) Error {
 	switch {
-	case errors.Is(err, apps.ErrNotFound), errors.Is(err, projects.ErrNotFound):
+	case errors.Is(err, apps.ErrNotFound), errors.Is(err, projects.ErrNotFound), errors.Is(err, today.ErrNotFound):
 		return Error{http.StatusNotFound, "not found"}
 	case errors.Is(err, projects.ErrInvalid), errors.Is(err, pomodoro.ErrInvalid):
 		return Error{http.StatusBadRequest, "invalid request"}
+	case errors.Is(err, today.ErrInvalidText):
+		return Error{http.StatusBadRequest, "task text must be 1-200 characters"}
+	case errors.Is(err, today.ErrConflict):
+		return Error{http.StatusConflict, "task changed, refresh and try again"}
+	case errors.Is(err, today.ErrNoHistory):
+		return Error{http.StatusNotFound, "belum ada riwayat task"}
 	default:
 		return Error{http.StatusInternalServerError, "internal error"}
 	}

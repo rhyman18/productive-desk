@@ -9,6 +9,7 @@ import (
 	"app/internal/pomodoro"
 	"app/internal/projects"
 	"app/internal/system"
+	"app/internal/today"
 )
 
 type State struct {
@@ -17,6 +18,7 @@ type State struct {
 	Apps      []apps.App               `json:"apps"`
 	Folders   []apps.Folder            `json:"folders"`
 	Projects  []projects.Project       `json:"projects"`
+	Today     *today.Today             `json:"today"`
 	Bluetooth system.BluetoothSnapshot `json:"bluetooth"`
 	Network   system.NetworkStatus     `json:"network"`
 	ADB       system.ADBSnapshot       `json:"adb"`
@@ -34,6 +36,9 @@ type Service struct {
 	}
 	Projects interface {
 		Recent() ([]projects.Project, error)
+	}
+	Today interface {
+		Read(ctx context.Context) (today.Today, error)
 	}
 	Bluetooth interface {
 		Snapshot() system.BluetoothSnapshot
@@ -64,6 +69,12 @@ func (s *Service) State(ctx context.Context) State {
 		st.Warnings = append(st.Warnings, "projects")
 	} else {
 		st.Projects = p
+	}
+	if t, err := s.Today.Read(ctx); err != nil {
+		s.Log.Warn("today unavailable", "err", err)
+		st.Warnings = append(st.Warnings, "today")
+	} else {
+		st.Today = &t
 	}
 	return st
 }

@@ -172,7 +172,6 @@ export function updateToday(today) {
   if (!todayEditing) renderIfChanged('today', today, renderToday);
 }
 
-$('todayedit').addEventListener('click', () => action('/api/open/today'));
 $('todayhist').addEventListener('click', () => action('/api/open/done'));
 $('todayadd').addEventListener('click', addTaskFromCard);
 $('todaymore').addEventListener('click', openTodayDialog);

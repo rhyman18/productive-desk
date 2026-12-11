@@ -40,8 +40,6 @@ type Config struct {
 	ProjectsRoot     string    `json:"projectsRoot"`
 	ProjectsLimit    int       `json:"projectsLimit"`
 	HiddenProjects   []string  `json:"hiddenProjects"`
-	TodayFile        string    `json:"todayFile"`
-	DoneFile         string    `json:"doneFile"`
 	EditorApp        string    `json:"editorApp"`
 	FocusOnShortcut  string    `json:"focusOnShortcut"`
 	FocusOffShortcut string    `json:"focusOffShortcut"`
@@ -75,8 +73,6 @@ func Default() Config {
 		ProjectsRoot:     "~/Work/Codebase",
 		ProjectsLimit:    5,
 		HiddenProjects:   []string{"aptacomv2"},
-		TodayFile:        "~/.config/desk/today.md",
-		DoneFile:         "~/.config/desk/done.md",
 		EditorApp:        "/Applications/Visual Studio Code.app",
 		FocusOnShortcut:  "Desk Focus On",
 		FocusOffShortcut: "Desk Focus Off",
@@ -149,8 +145,6 @@ func Load(dir string) (cfg Config, created bool, err error) {
 
 func (c *Config) expand(home string) {
 	c.ProjectsRoot = expandHome(c.ProjectsRoot, home)
-	c.TodayFile = expandHome(c.TodayFile, home)
-	c.DoneFile = expandHome(c.DoneFile, home)
 	c.EditorApp = expandHome(c.EditorApp, home)
 	c.AdbPath = expandHome(c.AdbPath, home)
 	c.ScrcpyPath = expandHome(c.ScrcpyPath, home)
@@ -179,7 +173,7 @@ func (c Config) Validate() error {
 	if c.ProjectsLimit < 1 || c.ProjectsLimit > 20 {
 		return fmt.Errorf("projectsLimit must be between 1 and 20")
 	}
-	for name, p := range map[string]string{"projectsRoot": c.ProjectsRoot, "todayFile": c.TodayFile, "doneFile": c.DoneFile, "editorApp": c.EditorApp, "adbPath": c.AdbPath, "scrcpyPath": c.ScrcpyPath, "scratchFile": c.ScratchFile, "dockerSocket": c.DockerSocket} {
+	for name, p := range map[string]string{"projectsRoot": c.ProjectsRoot, "editorApp": c.EditorApp, "adbPath": c.AdbPath, "scrcpyPath": c.ScrcpyPath, "scratchFile": c.ScratchFile, "dockerSocket": c.DockerSocket} {
 		if !filepath.IsAbs(p) {
 			return fmt.Errorf("%s must be an absolute path or start with ~/", name)
 		}
