@@ -12,6 +12,7 @@ import (
 	"app/internal/pomodoro"
 	"app/internal/projects"
 	"app/internal/scratch"
+	"app/internal/ssh"
 	"app/internal/today"
 )
 
@@ -76,6 +77,10 @@ func classify(err error) Error {
 		return Error{http.StatusConflict, "catatan diubah di luar dashboard"}
 	case errors.Is(err, scratch.ErrTooLong):
 		return Error{http.StatusBadRequest, "catatan terlalu panjang (maks 8 KB)"}
+	case errors.Is(err, ssh.ErrInvalid):
+		return Error{http.StatusBadRequest, "username, IP, atau port tidak valid"}
+	case errors.Is(err, ssh.ErrNotFound):
+		return Error{http.StatusNotFound, "shortcut SSH tidak ditemukan"}
 	default:
 		return Error{http.StatusInternalServerError, "internal error"}
 	}

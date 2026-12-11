@@ -18,6 +18,7 @@ import (
 	"app/internal/pomodoro"
 	"app/internal/projects"
 	"app/internal/scratch"
+	"app/internal/ssh"
 	"app/internal/system"
 	"app/internal/today"
 )
@@ -34,6 +35,7 @@ type Services struct {
 	Pomodoro  *pomodoro.Service
 	Today     *today.Service
 	Scratch   *scratch.Service
+	SSH       *ssh.Service
 	hooks     *hookQueue
 	Bluetooth *system.Bluetooth
 	Network   *system.Network
@@ -56,6 +58,7 @@ func New(env *config.Env, app *laravel.App) Services {
 	s.Pomodoro = pomodoro.New(pomodoro.DBStore{}, s.hooks, log, time.Now)
 	s.Today = today.New(filepath.Join(s.Dir, "done-history.md"), s.Apps, log, time.Now)
 	s.Scratch = scratch.New()
+	s.SSH = ssh.New(ssh.DBStore{}, s.Mac, log)
 	s.Projects = projects.New(s.Cfg.ProjectsRoot, s.Cfg.ProjectsLimit, s.Cfg.HiddenProjects, s.Apps)
 	s.Bluetooth = system.NewBluetooth(s.Mac.Run, filepath.Join(s.Dir, "bt-battery.json"), log)
 	s.Network = system.NewNetwork(s.Mac.Run, log)
@@ -66,6 +69,7 @@ func New(env *config.Env, app *laravel.App) Services {
 		Apps:      s.Apps,
 		Projects:  s.Projects,
 		Today:     s.Today,
+		SSH:       s.SSH,
 		Bluetooth: s.Bluetooth,
 		Network:   s.Network,
 		ADB:       s.ADB,

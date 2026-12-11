@@ -5,11 +5,11 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
-	"desk/internal/macos"
+	"app/internal/macos"
 )
 
 type recordRunner struct{ calls [][]string }
@@ -19,10 +19,22 @@ func (r *recordRunner) Run(_ context.Context, name string, args ...string) ([]by
 	return nil, nil
 }
 
-func newService(t *testing.T) (*Service, *recordRunner, string) {
+type memStore struct {
+	hosts []Host
+	saves int
+}
+
+func (m *memStore) Load(context.Context) ([]Host, error) { return slices.Clone(m.hosts), nil }
+
+func (m *memStore) Save(_ context.Context, hosts []Host) error {
+	m.hosts, m.saves = slices.Clone(hosts), m.saves+1
+	return nil
+}
+
+func newService(t *testing.T) (*Service, *recordRunner, *memStore) {
 	run := &recordRunner{}
-	path := filepath.Join(t.TempDir(), "ssh.json")
-	return New(FileStore{Path: path}, macos.Mac{Run: run}, slog.New(slog.NewTextHandler(io.Discard, nil))), run, path
+	store := &memStore{}
+	return New(store, macos.Mac{Run: run}, slog.New(slog.NewTextHandler(io.Discard, nil))), run, store
 }
 
 func script(t *testing.T, call []string) string {
@@ -39,7 +51,7 @@ func script(t *testing.T, call []string) string {
 }
 
 func TestConnectRejectsInvalidInput(t *testing.T) {
-	s, run, path := newService(t)
+	s, run, store := newService(t)
 	for _, h := range []Host{
 		{User: "-oProxyCommand=x", Host: "10.0.0.5"},
 		{User: "deploy", Host: "-x"},
@@ -51,13 +63,13 @@ func TestConnectRejectsInvalidInput(t *testing.T) {
 			t.Fatalf("Connect(%+v) err = %v", h, err)
 		}
 	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) || len(run.calls) != 0 {
-		t.Fatalf("invalid input wrote %v or ran %q", err, run.calls)
+	if store.saves != 0 || len(run.calls) != 0 {
+		t.Fatalf("invalid input saved %d times or ran %q", store.saves, run.calls)
 	}
 }
 
 func TestConnectSavesOpensAndReuses(t *testing.T) {
-	s, run, path := newService(t)
+	s, run, _ := newService(t)
 	ctx := context.Background()
 	h, err := s.Connect(ctx, Host{User: "deploy", Host: "10.0.0.5"})
 	if err != nil {
@@ -68,9 +80,6 @@ func TestConnectSavesOpensAndReuses(t *testing.T) {
 	}
 	if got := script(t, run.calls[0]); got != "#!/bin/sh\nrm -f \"$0\"\nexec '/usr/bin/ssh' '-p' '22' '--' 'deploy@10.0.0.5'\n" {
 		t.Fatalf("script = %q", got)
-	}
-	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
-		t.Fatalf("file %v %v", fi, err)
 	}
 
 	again, err := s.Connect(ctx, Host{User: "deploy", Host: "10.0.0.5", Port: 22})
@@ -87,7 +96,7 @@ func TestConnectSavesOpensAndReuses(t *testing.T) {
 	}
 	script(t, run.calls[3])
 
-	list, err := s.List()
+	list, err := s.List(ctx)
 	if err != nil || len(list) != 3 || list[0].ID != h.ID {
 		t.Fatalf("list = %+v, %v", list, err)
 	}
@@ -97,13 +106,13 @@ func TestConnectSavesOpensAndReuses(t *testing.T) {
 	if got := script(t, run.calls[4]); !strings.Contains(got, "'-p' '2222' '--' 'pi@raspberrypi.local'") {
 		t.Fatalf("open script = %q", got)
 	}
-	if err := s.Remove(list[0].ID); err != nil {
+	if err := s.Remove(ctx, list[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := s.List(); len(list) != 2 {
+	if list, _ := s.List(ctx); len(list) != 2 {
 		t.Fatalf("after remove = %+v", list)
 	}
-	if err := s.Remove("aaaaaaaaaaaa"); err != ErrNotFound {
+	if err := s.Remove(ctx, "aaaaaaaaaaaa"); err != ErrNotFound {
 		t.Fatalf("remove unknown = %v", err)
 	}
 	if err := s.Open(ctx, "aaaaaaaaaaaa"); err != ErrNotFound {
@@ -112,10 +121,8 @@ func TestConnectSavesOpensAndReuses(t *testing.T) {
 }
 
 func TestOpenRevalidatesStoredHost(t *testing.T) {
-	s, run, path := newService(t)
-	if err := os.WriteFile(path, []byte(`[{"id":"abcdefabcdef","name":"old field is ignored","user":"-oProxyCommand=evil","host":"10.0.0.5","port":22}]`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	s, run, store := newService(t)
+	store.hosts = []Host{{ID: "abcdefabcdef", User: "-oProxyCommand=evil", Host: "10.0.0.5", Port: 22}}
 	if err := s.Open(context.Background(), "abcdefabcdef"); err != ErrInvalid || len(run.calls) != 0 {
 		t.Fatalf("err = %v, calls = %q", err, run.calls)
 	}

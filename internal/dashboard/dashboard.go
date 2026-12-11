@@ -8,6 +8,7 @@ import (
 	"app/internal/apps"
 	"app/internal/pomodoro"
 	"app/internal/projects"
+	"app/internal/ssh"
 	"app/internal/system"
 	"app/internal/today"
 )
@@ -23,6 +24,7 @@ type State struct {
 	Network   system.NetworkStatus     `json:"network"`
 	ADB       system.ADBSnapshot       `json:"adb"`
 	Services  []system.ServiceStatus   `json:"services"`
+	SSH       []ssh.Host               `json:"ssh"`
 	Warnings  []string                 `json:"warnings,omitempty"`
 }
 
@@ -39,6 +41,9 @@ type Service struct {
 	}
 	Today interface {
 		Read(ctx context.Context) (today.Today, error)
+	}
+	SSH interface {
+		List(ctx context.Context) ([]ssh.Host, error)
 	}
 	Bluetooth interface {
 		Snapshot() system.BluetoothSnapshot
@@ -63,6 +68,13 @@ func (s *Service) State(ctx context.Context) State {
 		Network:   s.Network.Snapshot(),
 		ADB:       s.ADB.Snapshot(),
 		Services:  s.Ports.Snapshot(),
+		SSH:       []ssh.Host{},
+	}
+	if hosts, err := s.SSH.List(ctx); err != nil {
+		s.Log.Warn("ssh shortcuts unavailable", "err", err)
+		st.Warnings = append(st.Warnings, "ssh")
+	} else {
+		st.SSH = hosts
 	}
 	if p, err := s.Projects.Recent(); err != nil {
 		s.Log.Warn("projects unavailable", "err", err)

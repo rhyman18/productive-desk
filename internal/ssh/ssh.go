@@ -13,6 +13,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"app/models"
 )
 
 var (
@@ -31,8 +36,8 @@ type Host struct {
 }
 
 type Store interface {
-	Load() ([]Host, error)
-	Save([]Host) error
+	Load(ctx context.Context) ([]Host, error)
+	Save(ctx context.Context, hosts []Host) error
 }
 
 type Terminal interface {
@@ -50,10 +55,10 @@ func New(store Store, term Terminal, log *slog.Logger) *Service {
 	return &Service{store: store, term: term, log: log}
 }
 
-func (s *Service) List() ([]Host, error) {
+func (s *Service) List(ctx context.Context) ([]Host, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.store.Load()
+	return s.store.Load(ctx)
 }
 
 // Connect saves the host (reusing an entry with the same user, host and port) and opens it.
@@ -63,12 +68,12 @@ func (s *Service) Connect(ctx context.Context, in Host) (Host, error) {
 		return Host{}, err
 	}
 	s.mu.Lock()
-	hosts, err := s.store.Load()
+	hosts, err := s.store.Load(ctx)
 	if err == nil {
 		h, hosts, err = upsert(hosts, h)
 	}
 	if err == nil {
-		err = s.store.Save(hosts)
+		err = s.store.Save(ctx, hosts)
 	}
 	s.mu.Unlock()
 	if err != nil {
@@ -79,7 +84,7 @@ func (s *Service) Connect(ctx context.Context, in Host) (Host, error) {
 
 func (s *Service) Open(ctx context.Context, id string) error {
 	s.mu.Lock()
-	hosts, err := s.store.Load()
+	hosts, err := s.store.Load(ctx)
 	s.mu.Unlock()
 	if err != nil {
 		return err
@@ -95,10 +100,10 @@ func (s *Service) Open(ctx context.Context, id string) error {
 	return s.open(ctx, h)
 }
 
-func (s *Service) Remove(id string) error {
+func (s *Service) Remove(ctx context.Context, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	hosts, err := s.store.Load()
+	hosts, err := s.store.Load(ctx)
 	if err != nil {
 		return err
 	}
@@ -106,7 +111,7 @@ func (s *Service) Remove(id string) error {
 	if i < 0 {
 		return ErrNotFound
 	}
-	if err := s.store.Save(slices.Delete(hosts, i, i+1)); err != nil {
+	if err := s.store.Save(ctx, slices.Delete(hosts, i, i+1)); err != nil {
 		return err
 	}
 	s.log.Info("ssh shortcut removed", "id", id)
@@ -114,7 +119,7 @@ func (s *Service) Remove(id string) error {
 }
 
 // NOTE: values are validated (no leading "-") and passed after "--", so nothing a user types can
-// become an ssh option such as -oProxyCommand; the stored file is re-validated before each open.
+// become an ssh option such as -oProxyCommand; stored hosts are re-validated before each open.
 func (s *Service) open(ctx context.Context, h Host) error {
 	if err := s.term.Terminal(ctx, "/usr/bin/ssh", "-p", strconv.Itoa(h.Port), "--", h.User+"@"+h.Host); err != nil {
 		return fmt.Errorf("open ssh: %w", err)
@@ -150,4 +155,37 @@ func upsert(hosts []Host, h Host) (Host, []Host, error) {
 	}
 	h.ID = hex.EncodeToString(b)
 	return h, append(hosts, h), nil
+}
+
+type DBStore struct{}
+
+func (DBStore) Load(ctx context.Context) ([]Host, error) {
+	rows, err := model.Query[models.SSHHost]().OrderBy("position").Get(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("load ssh hosts: %w", err)
+	}
+	hosts := make([]Host, len(rows))
+	for i, r := range rows {
+		hosts[i] = Host{ID: r.ID, User: r.User, Host: r.Host, Port: r.Port}
+	}
+	return hosts, nil
+}
+
+func (DBStore) Save(ctx context.Context, hosts []Host) error {
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		if _, err := model.Query[models.SSHHost]().Delete(ctx); err != nil {
+			return fmt.Errorf("clear ssh hosts: %w", err)
+		}
+		if len(hosts) == 0 {
+			return nil
+		}
+		rows := make([]models.SSHHost, len(hosts))
+		for i, h := range hosts {
+			rows[i] = models.SSHHost{ID: h.ID, User: h.User, Host: h.Host, Port: h.Port, Position: i}
+		}
+		if err := model.CreateMany(ctx, rows); err != nil {
+			return fmt.Errorf("save ssh hosts: %w", err)
+		}
+		return nil
+	})
 }
