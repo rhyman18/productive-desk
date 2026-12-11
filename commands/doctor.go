@@ -59,7 +59,7 @@ func (*Doctor) Run(ctx context.Context, c *console.Console) error {
 	}
 	check("docker socket", s.Cfg.DockerSocket)
 	if _, err := model.Query[models.TodayList]().Exists(ctx); err != nil {
-		bad("database", "run `deskd migrate --force` ("+err.Error()+")")
+		bad("database", "run `make migrate` in ~/Work/desk ("+err.Error()+")")
 	} else {
 		ok("database", "migrated")
 	}
@@ -89,7 +89,7 @@ func (*Doctor) Run(ctx context.Context, c *console.Console) error {
 	}
 	check("google client", s.Google.SecretPath)
 	if _, err := s.Google.Tokens.Load(ctx); err != nil {
-		bad("google token", "run `deskd auth`")
+		bad("google token", "run `make auth` in ~/Work/desk")
 	} else {
 		ok("google token", "stored in the database")
 	}

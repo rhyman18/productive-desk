@@ -43,6 +43,6 @@ func TestDoctorReportsShortcutsListFailureOnce(t *testing.T) {
 	res.AssertOutputContains("MISSING  shortcuts")
 	res.AssertOutputMissing("create it in the Shortcuts app")
 	res.AssertOutputContains("ok       database               migrated")
-	res.AssertOutputContains("MISSING  google token")
+	res.AssertOutputContains("MISSING  google token           run `make auth`")
 	res.AssertOutputContains("not running on http://127.0.0.1:" + port + "/up")
 }

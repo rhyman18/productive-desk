@@ -35,7 +35,7 @@ const (
 var (
 	ErrNotConfigured   = errors.New("google oauth client not configured")
 	ErrNotConnected    = errors.New("google calendar not connected")
-	ErrNeedsWriteScope = errors.New("google token has no write permission, run `deskd auth`")
+	ErrNeedsWriteScope = errors.New("google token has no write permission, run `make auth` in ~/Work/desk")
 	ErrForbidden       = errors.New("google refused to change this event")
 	ErrEventNotFound   = errors.New("event not found")
 )
@@ -475,7 +475,7 @@ func requestToken(ctx context.Context, hc *http.Client, tokenURI string, form ur
 	_ = json.Unmarshal(body, &r)
 	if resp.StatusCode != http.StatusOK {
 		if r.Error == "invalid_grant" {
-			return Token{}, fmt.Errorf("%w: refresh token expired or revoked, run `deskd auth`", ErrNotConnected)
+			return Token{}, fmt.Errorf("%w: refresh token expired or revoked, run `make auth` in ~/Work/desk", ErrNotConnected)
 		}
 		return Token{}, fmt.Errorf("token endpoint returned %d (%s)", resp.StatusCode, r.Error)
 	}
@@ -583,7 +583,7 @@ func Authorize(ctx context.Context, secret ClientSecret, tokens TokenStore, open
 		return err
 	}
 	if tok.RefreshToken == "" {
-		return errors.New("google returned no refresh token; remove deskd at https://myaccount.google.com/permissions and run `deskd auth` again")
+		return errors.New("google returned no refresh token; remove deskd at https://myaccount.google.com/permissions and run `make auth` again")
 	}
 	return tokens.Save(ctx, tok)
 }
