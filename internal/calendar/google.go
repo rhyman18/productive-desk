@@ -390,7 +390,7 @@ func (it apiEvent) toEvent() (Event, bool) {
 }
 
 // NOTE: the token is read from Tokens on every call and never kept, so a `make auth` run in another
-// process takes effect at once and a refresh never writes an old token over the new one.
+// process takes effect at once.
 func (g *Google) accessToken(ctx context.Context, forceRefresh bool) (string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -427,6 +427,10 @@ func (g *Google) accessToken(ctx context.Context, forceRefresh bool) (string, er
 	}
 	if fresh.Scope == "" {
 		fresh.Scope = tok.Scope
+	}
+	// NOTE: `make auth` may have saved a new grant while Google answered; keep that one.
+	if cur, err := g.Tokens.Load(ctx); err == nil && (cur.RefreshToken != tok.RefreshToken || cur.Scope != tok.Scope) {
+		return cur.AccessToken, nil
 	}
 	if err := g.Tokens.Save(ctx, fresh); err != nil {
 		return "", fmt.Errorf("persist refreshed token: %w", err)

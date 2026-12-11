@@ -214,6 +214,37 @@ func TestGoogleUsesTokenSavedByAnotherProcess(t *testing.T) {
 	}
 }
 
+func TestGoogleRefreshKeepsTokenSavedMeanwhile(t *testing.T) {
+	ctx := context.Background()
+	tokens := &memTokens{}
+	newer := Token{AccessToken: "newer", RefreshToken: "rt-2", Scope: Scope, Expiry: time.Now().Add(time.Hour)}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/token" {
+			tokens.Save(ctx, newer)
+			fmt.Fprint(w, `{"access_token":"refreshed","expires_in":3600,"token_type":"Bearer"}`)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer newer" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		fmt.Fprint(w, `{"items":[]}`)
+	}))
+	t.Cleanup(srv.Close)
+	dir := t.TempDir()
+	secret := fmt.Sprintf(`{"installed":{"client_id":"cid","client_secret":"cs","token_uri":"%s/token"}}`, srv.URL)
+	os.WriteFile(filepath.Join(dir, "client.json"), []byte(secret), 0o600)
+	tokens.Save(ctx, Token{AccessToken: "old", RefreshToken: "rt-1", Expiry: time.Now().Add(-time.Hour)})
+	g := &Google{SecretPath: filepath.Join(dir, "client.json"), Tokens: tokens, HTTP: srv.Client(), APIBase: srv.URL}
+
+	if _, err := g.Events(ctx, "primary", time.Now(), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if saved, _ := tokens.Load(ctx); saved.RefreshToken != "rt-2" || !g.CanWrite(ctx) {
+		t.Fatalf("refresh overwrote the token saved meanwhile: %+v", saved)
+	}
+}
+
 func writeGoogle(t *testing.T, scope string, h http.HandlerFunc) *Google {
 	t.Helper()
 	srv := httptest.NewServer(h)
