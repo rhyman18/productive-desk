@@ -1,19 +1,18 @@
 # Laravel for Go Application
 
-This is a full-stack Laravel for Go application with an Inertia + React + TypeScript + Tailwind frontend.
+This is a Laravel for Go application. Its dashboard UI is plain HTML, CSS and JavaScript served from `resources/views` and `public/`; there is no Node build.
 
 ## Project Layout
 
 - `bootstrap/app.go` — Application options (`bootstrap.Options()`), routes, middleware, database drivers, migrations, seeders, commands, schedule, listeners, jobs, and services.
-- `routes/` — Route definitions (`web.go`, `api.go`, `channels.go`).
+- `routes/` — Route definitions.
 - `handlers/` — Request handler packages organized by resource.
-- `models/` — Database models (and `CurrentUser`).
+- `models/` — Database models.
 - `services/` — Application services built in `services.New` and accessed via `services.From(ctx)`.
 - `commands/` — Console commands and scheduled tasks.
 - `jobs/` — Queued jobs.
 - `events/` & `listeners/` — Application events and listeners.
 - `database/` — Migrations, seeders, and factories.
-- `resources/js/pages/` — Inertia React page components.
 - `tests/feature/` — Feature and direct component tests using `tests.New(t)`.
 
 ## Commands
@@ -22,9 +21,6 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `go run . <command>` if the `laravel` CLI is not installed
 - Vet Go: `go vet ./...`
 - Format Go: `gofmt -w .`
-- Typecheck frontend: `npm run types:check`
-- Lint/format frontend: `npm run check` / `npm run check:fix`
-- Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
 
 ## Conventions
 
@@ -44,5 +40,4 @@ Load the relevant skill under `.agents/skills/` when working on these areas:
 - `auth-and-authorization` — Session/request authentication, `models.CurrentUser`, `auth.Ability` policies, and permission checks.
 - `queues-and-workflows` — Queued jobs, durable workflows, events, listeners, and scheduled tasks.
 - `testing-laravel-go-apps` — Writing feature tests, database/factory/seeder setup, faking subsystems, and testing jobs and scheduled code directly.
-- `inertia-frontend` — Building Inertia v3 + React + TypeScript pages, forms, shared props, and Vite Plus assets.
 - `upgrading-laravel-go` — Upgrading `go.laravel.com` to the latest release and applying applicable changes from the bundled `docs/upgrade.md`.
