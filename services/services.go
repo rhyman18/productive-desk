@@ -58,7 +58,9 @@ func New(env *config.Env, app *laravel.App) Services {
 	s.Mac = &macos.Mac{Run: execx.OS{Timeout: 20 * time.Second}}
 	s.Apps = apps.New(s.Cfg, s.Mac, log)
 	s.hooks = newHookQueue(s.Mac, s.Cfg, log)
-	s.Pomodoro = pomodoro.New(pomodoro.DBStore{}, s.hooks, log, time.Now)
+	// NOTE: Round(0) drops Go's monotonic reading, which stops while the Mac sleeps; the timer
+	// must follow the wall clock like the page and a restored endsAt do.
+	s.Pomodoro = pomodoro.New(pomodoro.DBStore{}, s.hooks, log, func() time.Time { return time.Now().Round(0) })
 	s.Today = today.New(filepath.Join(s.Dir, "done-history.md"), s.Apps, log, time.Now)
 	s.Scratch = scratch.New()
 	s.SSH = ssh.New(ssh.DBStore{}, s.Mac, log)
