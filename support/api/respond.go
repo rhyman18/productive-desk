@@ -13,6 +13,7 @@ import (
 	"app/internal/projects"
 	"app/internal/scratch"
 	"app/internal/ssh"
+	"app/internal/system"
 	"app/internal/today"
 )
 
@@ -81,6 +82,18 @@ func classify(err error) Error {
 		return Error{http.StatusBadRequest, "username, IP, atau port tidak valid"}
 	case errors.Is(err, ssh.ErrNotFound):
 		return Error{http.StatusNotFound, "shortcut SSH tidak ditemukan"}
+	case errors.Is(err, system.ErrUnknownDevice):
+		return Error{http.StatusNotFound, "device tidak ditemukan"}
+	case errors.Is(err, system.ErrNotInstalled):
+		return Error{http.StatusNotFound, "scrcpy belum terpasang"}
+	case errors.Is(err, system.ErrInvalidAddress):
+		return Error{http.StatusBadRequest, "IP atau port tidak valid"}
+	case errors.Is(err, system.ErrNoInstallScript):
+		return Error{http.StatusNotFound, "script install APK tidak ditemukan, cek apkInstallScript di config.json"}
+	case errors.Is(err, system.ErrServerDown):
+		return Error{http.StatusConflict, "adb server belum jalan, klik Start di tab Android"}
+	case errors.As(err, new(system.ConnectError)):
+		return Error{http.StatusBadGateway, err.Error()}
 	default:
 		return Error{http.StatusInternalServerError, "internal error"}
 	}

@@ -4,6 +4,10 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
 
+	"app/handlers/adbconnections"
+	"app/handlers/adbdeviceactions"
+	"app/handlers/adbservers"
+	"app/handlers/apkinstalls"
 	"app/handlers/applaunches"
 	"app/handlers/donelaunches"
 	"app/handlers/folderlaunches"
@@ -24,6 +28,10 @@ func API(route *routing.Router, cfg *config.Config) {
 	route.Post("/open/project/{name}", projectlaunches.Store)
 	route.Post("/open/done", donelaunches.Store)
 	route.Post("/today/{op}", todaytasks.Store)
+	route.Post("/adb/connect", adbconnections.Store)
+	route.Post("/adb/start", adbservers.Store)
+	route.Post("/adb/install", apkinstalls.Store)
+	route.Post("/adb/{serial}/{action}", adbdeviceactions.Store)
 	route.Get("/scratch", scratchpad.Show)
 	route.Put("/scratch", scratchpad.Update)
 	route.Post("/ssh/connect", sshhosts.Store)
