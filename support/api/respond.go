@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/internal/apps"
+	"app/internal/pomodoro"
 	"app/internal/projects"
 )
 
@@ -61,7 +62,7 @@ func classify(err error) Error {
 	switch {
 	case errors.Is(err, apps.ErrNotFound), errors.Is(err, projects.ErrNotFound):
 		return Error{http.StatusNotFound, "not found"}
-	case errors.Is(err, projects.ErrInvalid):
+	case errors.Is(err, projects.ErrInvalid), errors.Is(err, pomodoro.ErrInvalid):
 		return Error{http.StatusBadRequest, "invalid request"}
 	default:
 		return Error{http.StatusInternalServerError, "internal error"}

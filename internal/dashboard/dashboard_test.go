@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"app/internal/apps"
+	"app/internal/pomodoro"
 	"app/internal/projects"
 	"app/internal/system"
 )
@@ -22,11 +23,13 @@ var errDown = errors.New("disk unavailable")
 
 func (broken) Apps(context.Context) []apps.App     { return []apps.App{} }
 func (broken) Folders() []apps.Folder              { return []apps.Folder{} }
+func (broken) View(context.Context) pomodoro.View  { return pomodoro.View{} }
 func (broken) Recent() ([]projects.Project, error) { return nil, errDown }
 func (broken) Snapshot() []system.ServiceStatus    { return []system.ServiceStatus{} }
 
 func newService(log *slog.Logger, b broken) *Service {
 	return &Service{
+		Pomodoro:  b,
 		Apps:      b,
 		Projects:  b,
 		Ports:     b,
@@ -58,7 +61,7 @@ func TestStateDegradesFailingSourcesToWarnings(t *testing.T) {
 	}
 	slices.Sort(keys)
 	// NOTE: the page reads these exact keys; changing the set breaks public/assets/app.js.
-	want := []string{"adb", "apps", "bluetooth", "folders", "network", "now", "projects", "services", "warnings"}
+	want := []string{"adb", "apps", "bluetooth", "folders", "network", "now", "pomodoro", "projects", "services", "warnings"}
 	if !slices.Equal(keys, want) {
 		t.Fatalf("keys = %q, want %q", keys, want)
 	}

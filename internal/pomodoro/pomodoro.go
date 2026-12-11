@@ -2,16 +2,16 @@ package pomodoro
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
-	"os"
 	"sync"
 	"time"
 
-	"desk/internal/fsx"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"app/models"
 )
 
 type Mode string
@@ -37,7 +37,10 @@ const (
 	defaultPreset    = 1
 )
 
-var ErrInvalid = errors.New("invalid pomodoro request")
+var (
+	ErrInvalid = errors.New("invalid pomodoro request")
+	ErrNoState = errors.New("no saved pomodoro state")
+)
 
 type Preset struct {
 	Label     string
@@ -93,34 +96,45 @@ type Hooks interface {
 }
 
 type Store interface {
-	Load() (State, error)
-	Save(State) error
+	Load(ctx context.Context) (State, error)
+	Save(ctx context.Context, st State) error
 }
 
 type effect func(Hooks)
 
 type Service struct {
-	mu    sync.Mutex
-	st    State
-	store Store
-	hooks Hooks
-	now   func() time.Time
-	log   *slog.Logger
+	mu     sync.Mutex
+	st     State
+	loaded bool
+	store  Store
+	hooks  Hooks
+	now    func() time.Time
+	log    *slog.Logger
 }
 
 func New(store Store, hooks Hooks, log *slog.Logger, now func() time.Time) *Service {
-	st, err := store.Load()
+	return &Service{store: store, hooks: hooks, now: now, log: log}
+}
+
+// NOTE: the saved state is read on first use, not in New, because services are built before
+// migrations run and a request's database transaction only exists in its ctx.
+func (s *Service) load(ctx context.Context) {
+	if s.loaded {
+		return
+	}
+	s.loaded = true
+	st, err := s.store.Load(ctx)
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
+	case errors.Is(err, ErrNoState):
 		st = initial(defaultPreset)
 	case err != nil:
-		log.Warn("pomodoro state unreadable, starting fresh", "err", err)
+		s.log.Warn("pomodoro state unreadable, starting fresh", "err", err)
 		st = initial(defaultPreset)
 	case !st.valid():
-		log.Warn("pomodoro state invalid, starting fresh")
+		s.log.Warn("pomodoro state invalid, starting fresh")
 		st = initial(defaultPreset)
 	}
-	return &Service{st: st, store: store, hooks: hooks, now: now, log: log}
+	s.st = st
 }
 
 func initial(preset int) State {
@@ -146,31 +160,20 @@ func (st State) valid() bool {
 	return false
 }
 
-func (s *Service) Run(ctx context.Context) {
-	t := time.NewTicker(time.Second)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-			s.Tick()
-		}
-	}
-}
-
-func (s *Service) View() View {
+func (s *Service) View(ctx context.Context) View {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.load(ctx)
 	now := s.now()
 	if s.rollover(now) {
-		s.save()
+		s.save(ctx)
 	}
 	return s.view(now)
 }
 
-func (s *Service) Tick() {
+func (s *Service) Tick(ctx context.Context) {
 	s.mu.Lock()
+	s.load(ctx)
 	now := s.now()
 	changed := s.rollover(now)
 	var effs []effect
@@ -179,18 +182,18 @@ func (s *Service) Tick() {
 		changed = true
 	}
 	if changed {
-		s.save()
+		s.save(ctx)
 	}
 	s.mu.Unlock()
 	s.run(effs)
 }
 
-func (s *Service) Start() (View, error) { return s.mutate(s.start) }
+func (s *Service) Start(ctx context.Context) (View, error) { return s.mutate(ctx, s.start) }
 
-func (s *Service) Pause() (View, error) { return s.mutate(s.pause) }
+func (s *Service) Pause(ctx context.Context) (View, error) { return s.mutate(ctx, s.pause) }
 
-func (s *Service) Toggle() (View, error) {
-	return s.mutate(func(st *State, now time.Time) ([]effect, error) {
+func (s *Service) Toggle(ctx context.Context) (View, error) {
+	return s.mutate(ctx, func(st *State, now time.Time) ([]effect, error) {
 		if st.Status == Running {
 			return s.pause(st, now)
 		}
@@ -223,8 +226,8 @@ func (s *Service) pause(st *State, now time.Time) ([]effect, error) {
 	return focusStopped(st.Mode), nil
 }
 
-func (s *Service) Extend(d time.Duration) (View, error) {
-	return s.mutate(func(st *State, now time.Time) ([]effect, error) {
+func (s *Service) Extend(ctx context.Context, d time.Duration) (View, error) {
+	return s.mutate(ctx, func(st *State, now time.Time) ([]effect, error) {
 		if d <= 0 || d > maxExtend || st.Total+d > maxPhase {
 			return nil, fmt.Errorf("%w: extend by %s", ErrInvalid, d)
 		}
@@ -239,8 +242,8 @@ func (s *Service) Extend(d time.Duration) (View, error) {
 	})
 }
 
-func (s *Service) Skip() (View, error) {
-	return s.mutate(func(st *State, now time.Time) ([]effect, error) {
+func (s *Service) Skip(ctx context.Context) (View, error) {
+	return s.mutate(ctx, func(st *State, now time.Time) ([]effect, error) {
 		effs := stoppedIfRunningFocus(st)
 		next := Focus
 		if st.Mode == Focus {
@@ -253,8 +256,8 @@ func (s *Service) Skip() (View, error) {
 	})
 }
 
-func (s *Service) Reset() (View, error) {
-	return s.mutate(func(st *State, now time.Time) ([]effect, error) {
+func (s *Service) Reset(ctx context.Context) (View, error) {
+	return s.mutate(ctx, func(st *State, now time.Time) ([]effect, error) {
 		effs := stoppedIfRunningFocus(st)
 		st.reset()
 		s.log.Info("pomodoro reset", "mode", st.Mode)
@@ -262,8 +265,8 @@ func (s *Service) Reset() (View, error) {
 	})
 }
 
-func (s *Service) SetPreset(i int) (View, error) {
-	return s.mutate(func(st *State, now time.Time) ([]effect, error) {
+func (s *Service) SetPreset(ctx context.Context, i int) (View, error) {
+	return s.mutate(ctx, func(st *State, now time.Time) ([]effect, error) {
 		if i < 0 || i >= len(Presets) {
 			return nil, fmt.Errorf("%w: preset %d", ErrInvalid, i)
 		}
@@ -282,8 +285,9 @@ func (st *State) reset() {
 	st.EndsAt = time.Time{}
 }
 
-func (s *Service) mutate(fn func(*State, time.Time) ([]effect, error)) (View, error) {
+func (s *Service) mutate(ctx context.Context, fn func(*State, time.Time) ([]effect, error)) (View, error) {
 	s.mu.Lock()
+	s.load(ctx)
 	now := s.now()
 	s.rollover(now)
 	before := s.st
@@ -293,7 +297,7 @@ func (s *Service) mutate(fn func(*State, time.Time) ([]effect, error)) (View, er
 		s.mu.Unlock()
 		return View{}, err
 	}
-	s.save()
+	s.save(ctx)
 	v := s.view(now)
 	s.mu.Unlock()
 	s.run(effs)
@@ -367,8 +371,8 @@ func (s *Service) view(now time.Time) View {
 	}
 }
 
-func (s *Service) save() {
-	if err := s.store.Save(s.st); err != nil {
+func (s *Service) save(ctx context.Context) {
+	if err := s.store.Save(ctx, s.st); err != nil {
 		s.log.Error("save pomodoro state failed", "err", err)
 	}
 }
@@ -393,26 +397,49 @@ func stoppedIfRunningFocus(st *State) []effect {
 	return focusStopped(st.Mode)
 }
 
-type FileStore struct {
-	Path string
-}
+type DBStore struct{}
 
-func (f FileStore) Load() (State, error) {
-	data, err := os.ReadFile(f.Path)
-	if err != nil {
-		return State{}, err
+const stateID = 1
+
+func (DBStore) Load(ctx context.Context) (State, error) {
+	row, err := model.Find[models.PomodoroState](ctx, stateID)
+	if db.IsNotFound(err) {
+		return State{}, ErrNoState
 	}
-	var st State
-	if err := json.Unmarshal(data, &st); err != nil {
-		return State{}, fmt.Errorf("parse %s: %w", f.Path, err)
+	if err != nil {
+		return State{}, fmt.Errorf("load pomodoro state: %w", err)
+	}
+	st := State{
+		Preset:    row.Preset,
+		Mode:      Mode(row.Mode),
+		Status:    Status(row.Status),
+		Total:     time.Duration(row.TotalMs) * time.Millisecond,
+		Remaining: time.Duration(row.RemainingMs) * time.Millisecond,
+		Sessions:  row.Sessions,
+		Day:       row.Day,
+	}
+	if row.EndsAt != nil {
+		st.EndsAt = row.EndsAt.Local()
 	}
 	return st, nil
 }
 
-func (f FileStore) Save(st State) error {
-	data, err := json.Marshal(st)
-	if err != nil {
-		return fmt.Errorf("encode state: %w", err)
+func (DBStore) Save(ctx context.Context, st State) error {
+	row := models.PomodoroState{
+		ID:          stateID,
+		Preset:      st.Preset,
+		Mode:        string(st.Mode),
+		Status:      string(st.Status),
+		TotalMs:     st.Total.Milliseconds(),
+		RemainingMs: st.Remaining.Milliseconds(),
+		Sessions:    st.Sessions,
+		Day:         st.Day,
 	}
-	return fsx.WriteAtomic(f.Path, data, 0o600)
+	if !st.EndsAt.IsZero() {
+		row.EndsAt = &st.EndsAt
+	}
+	if _, err := model.Upsert(ctx, []models.PomodoroState{row}, []string{"id"}); err != nil {
+		return fmt.Errorf("save pomodoro state: %w", err)
+	}
+	return nil
 }

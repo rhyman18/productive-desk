@@ -1,9 +1,9 @@
 package pomodoro
 
 import (
+	"context"
 	"errors"
 	"io"
-	"io/fs"
 	"log/slog"
 	"reflect"
 	"sync"
@@ -12,19 +12,21 @@ import (
 	"time"
 )
 
+var bg = context.Background()
+
 type memStore struct {
 	st  State
 	has bool
 }
 
-func (m *memStore) Load() (State, error) {
+func (m *memStore) Load(context.Context) (State, error) {
 	if !m.has {
-		return State{}, fs.ErrNotExist
+		return State{}, ErrNoState
 	}
 	return m.st, nil
 }
 
-func (m *memStore) Save(s State) error {
+func (m *memStore) Save(_ context.Context, s State) error {
 	m.st, m.has = s, true
 	return nil
 }
@@ -62,17 +64,17 @@ func TestStartPauseResume(t *testing.T) {
 	must := mustFn(t)
 	s, _, hooks, clk := newTestService(t)
 
-	v := must(s.Start())
+	v := must(s.Start(bg))
 	if v.Status != Running || v.RemainingMs != (50*time.Minute).Milliseconds() {
 		t.Fatalf("after start: %+v", v)
 	}
 	clk.advance(10 * time.Minute)
-	v = must(s.Pause())
+	v = must(s.Pause(bg))
 	if v.Status != Paused || v.RemainingMs != (40*time.Minute).Milliseconds() {
 		t.Fatalf("after pause: %+v", v)
 	}
 	clk.advance(5 * time.Minute)
-	v = must(s.Toggle())
+	v = must(s.Toggle(bg))
 	if v.Status != Running || !v.EndsAt.Equal(clk.t.Add(40*time.Minute)) {
 		t.Fatalf("after resume: %+v", v)
 	}
@@ -84,11 +86,11 @@ func TestStartPauseResume(t *testing.T) {
 func TestFocusCompletionStartsBreakAutomatically(t *testing.T) {
 	must := mustFn(t)
 	s, _, hooks, clk := newTestService(t)
-	must(s.Start())
+	must(s.Start(bg))
 	clk.advance(50 * time.Minute)
-	s.Tick()
+	s.Tick(bg)
 
-	v := s.View()
+	v := s.View(bg)
 	if v.Mode != ShortBreak || v.Status != Running || v.Sessions != 1 || v.TotalMs != (10*time.Minute).Milliseconds() {
 		t.Fatalf("after focus completion: %+v", v)
 	}
@@ -97,8 +99,8 @@ func TestFocusCompletionStartsBreakAutomatically(t *testing.T) {
 	}
 
 	clk.advance(10 * time.Minute)
-	s.Tick()
-	v = s.View()
+	s.Tick(bg)
+	v = s.View(bg)
 	if v.Mode != Focus || v.Status != Idle || v.RemainingMs != (50*time.Minute).Milliseconds() {
 		t.Fatalf("after break completion: %+v", v)
 	}
@@ -108,16 +110,16 @@ func TestLongBreakAfterFourSessions(t *testing.T) {
 	must := mustFn(t)
 	s, _, _, clk := newTestService(t)
 	for i := 1; i <= 4; i++ {
-		must(s.Start())
+		must(s.Start(bg))
 		clk.advance(50 * time.Minute)
-		s.Tick()
-		v := s.View()
+		s.Tick(bg)
+		v := s.View(bg)
 		if i < 4 {
 			if v.Mode != ShortBreak || v.CyclePos != i {
 				t.Fatalf("session %d: %+v", i, v)
 			}
 			clk.advance(10 * time.Minute)
-			s.Tick()
+			s.Tick(bg)
 			continue
 		}
 		if v.Mode != LongBreak || v.CyclePos != SessionsPerCycle || v.TotalMs != (20*time.Minute).Milliseconds() {
@@ -129,20 +131,20 @@ func TestLongBreakAfterFourSessions(t *testing.T) {
 func TestExtendLimits(t *testing.T) {
 	must := mustFn(t)
 	s, _, _, clk := newTestService(t)
-	must(s.Start())
-	v := must(s.Extend(10 * time.Minute))
+	must(s.Start(bg))
+	v := must(s.Extend(bg, 10*time.Minute))
 	if v.TotalMs != (60*time.Minute).Milliseconds() || !v.EndsAt.Equal(clk.t.Add(60*time.Minute)) {
 		t.Fatalf("after extend: %+v", v)
 	}
 	for _, d := range []time.Duration{0, -time.Minute, 31 * time.Minute} {
-		if _, err := s.Extend(d); !errors.Is(err, ErrInvalid) {
+		if _, err := s.Extend(bg, d); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("extend %s: err = %v, want ErrInvalid", d, err)
 		}
 	}
 	for range 12 {
-		s.Extend(10 * time.Minute)
+		s.Extend(bg, 10*time.Minute)
 	}
-	if v := s.View(); v.TotalMs > maxPhase.Milliseconds() {
+	if v := s.View(bg); v.TotalMs > maxPhase.Milliseconds() {
 		t.Fatalf("total exceeded max phase: %d", v.TotalMs)
 	}
 }
@@ -150,16 +152,16 @@ func TestExtendLimits(t *testing.T) {
 func TestSkipAndPreset(t *testing.T) {
 	must := mustFn(t)
 	s, _, hooks, _ := newTestService(t)
-	must(s.Start())
-	v := must(s.Skip())
+	must(s.Start(bg))
+	v := must(s.Skip(bg))
 	if v.Mode != ShortBreak || v.Status != Idle || v.Sessions != 0 {
 		t.Fatalf("after skip: %+v", v)
 	}
-	v = must(s.SetPreset(0))
+	v = must(s.SetPreset(bg, 0))
 	if v.Preset != 0 || v.TotalMs != (5*time.Minute).Milliseconds() {
 		t.Fatalf("after preset: %+v", v)
 	}
-	if _, err := s.SetPreset(len(Presets)); !errors.Is(err, ErrInvalid) {
+	if _, err := s.SetPreset(bg, len(Presets)); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("invalid preset err = %v", err)
 	}
 	if want := []string{"on", "off"}; !reflect.DeepEqual(hooks.calls, want) {
@@ -170,14 +172,14 @@ func TestSkipAndPreset(t *testing.T) {
 func TestDayRolloverResetsSessions(t *testing.T) {
 	must := mustFn(t)
 	s, _, _, clk := newTestService(t)
-	must(s.Start())
+	must(s.Start(bg))
 	clk.advance(50 * time.Minute)
-	s.Tick()
-	if s.View().Sessions != 1 {
+	s.Tick(bg)
+	if s.View(bg).Sessions != 1 {
 		t.Fatal("expected one session")
 	}
 	clk.advance(24 * time.Hour)
-	if got := s.View().Sessions; got != 0 {
+	if got := s.View(bg).Sessions; got != 0 {
 		t.Fatalf("sessions after rollover = %d", got)
 	}
 }
@@ -185,16 +187,16 @@ func TestDayRolloverResetsSessions(t *testing.T) {
 func TestRestoresPersistedState(t *testing.T) {
 	must := mustFn(t)
 	s, store, _, clk := newTestService(t)
-	must(s.Start())
+	must(s.Start(bg))
 
 	restored := New(store, &recHooks{}, slog.New(slog.NewTextHandler(io.Discard, nil)), clk.now)
-	if v := restored.View(); v.Status != Running || v.Mode != Focus {
+	if v := restored.View(bg); v.Status != Running || v.Mode != Focus {
 		t.Fatalf("restored: %+v", v)
 	}
 
 	store.st.Mode = "bogus"
 	fresh := New(store, &recHooks{}, slog.New(slog.NewTextHandler(io.Discard, nil)), clk.now)
-	if v := fresh.View(); v.Status != Idle || v.Preset != defaultPreset {
+	if v := fresh.View(bg); v.Status != Idle || v.Preset != defaultPreset {
 		t.Fatalf("invalid state should reset: %+v", v)
 	}
 }
@@ -216,7 +218,7 @@ func TestToggleIsAtomic(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for range 250 {
-				if _, err := s.Toggle(); err != nil {
+				if _, err := s.Toggle(bg); err != nil {
 					t.Error(err)
 					return
 				}
@@ -224,7 +226,7 @@ func TestToggleIsAtomic(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if got := hooks.on.Load() + hooks.off.Load(); got != 2000 || s.View().Status != Paused {
-		t.Fatalf("hooks fired %d times (want 2000), status %s", got, s.View().Status)
+	if got := hooks.on.Load() + hooks.off.Load(); got != 2000 || s.View(bg).Status != Paused {
+		t.Fatalf("hooks fired %d times (want 2000), status %s", got, s.View(bg).Status)
 	}
 }

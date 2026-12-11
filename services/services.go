@@ -15,6 +15,7 @@ import (
 	"app/internal/dashboard"
 	"app/internal/execx"
 	"app/internal/macos"
+	"app/internal/pomodoro"
 	"app/internal/projects"
 	"app/internal/system"
 )
@@ -28,6 +29,8 @@ type Services struct {
 	Mac       *macos.Mac
 	Apps      *apps.Service
 	Projects  *projects.Service
+	Pomodoro  *pomodoro.Service
+	hooks     *hookQueue
 	Bluetooth *system.Bluetooth
 	Network   *system.Network
 	ADB       *system.ADB
@@ -45,12 +48,15 @@ func New(env *config.Env, app *laravel.App) Services {
 	log := slog.New(defaultHandler{})
 	s.Mac = &macos.Mac{Run: execx.OS{Timeout: 20 * time.Second}}
 	s.Apps = apps.New(s.Cfg, s.Mac, log)
+	s.hooks = newHookQueue(s.Mac, s.Cfg, log)
+	s.Pomodoro = pomodoro.New(pomodoro.DBStore{}, s.hooks, log, time.Now)
 	s.Projects = projects.New(s.Cfg.ProjectsRoot, s.Cfg.ProjectsLimit, s.Cfg.HiddenProjects, s.Apps)
 	s.Bluetooth = system.NewBluetooth(s.Mac.Run, filepath.Join(s.Dir, "bt-battery.json"), log)
 	s.Network = system.NewNetwork(s.Mac.Run, log)
 	s.ADB = system.NewADB(s.Mac.Run, s.Cfg.AdbPath, s.Cfg.ScrcpyPath, s.Cfg.ApkInstallScript, log)
 	s.Ports = system.NewPorts(s.Mac.Run, s.Cfg.Services, s.Cfg.DockerSocket, log)
 	s.Dashboard = &dashboard.Service{
+		Pomodoro:  s.Pomodoro,
 		Apps:      s.Apps,
 		Projects:  s.Projects,
 		Bluetooth: s.Bluetooth,

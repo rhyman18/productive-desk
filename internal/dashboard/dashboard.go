@@ -6,12 +6,14 @@ import (
 	"time"
 
 	"app/internal/apps"
+	"app/internal/pomodoro"
 	"app/internal/projects"
 	"app/internal/system"
 )
 
 type State struct {
 	Now       time.Time                `json:"now"`
+	Pomodoro  pomodoro.View            `json:"pomodoro"`
 	Apps      []apps.App               `json:"apps"`
 	Folders   []apps.Folder            `json:"folders"`
 	Projects  []projects.Project       `json:"projects"`
@@ -23,6 +25,9 @@ type State struct {
 }
 
 type Service struct {
+	Pomodoro interface {
+		View(ctx context.Context) pomodoro.View
+	}
 	Apps interface {
 		Apps(ctx context.Context) []apps.App
 		Folders() []apps.Folder
@@ -45,6 +50,7 @@ type Service struct {
 func (s *Service) State(ctx context.Context) State {
 	st := State{
 		Now:       s.Now(),
+		Pomodoro:  s.Pomodoro.View(ctx),
 		Apps:      s.Apps.Apps(ctx),
 		Folders:   s.Apps.Folders(),
 		Projects:  []projects.Project{},

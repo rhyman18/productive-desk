@@ -10,6 +10,8 @@ import (
 // Ticks replace deskd's background goroutines. They run only in the serving process, so
 // commands like doctor or migrate never poll the system.
 var Ticks = []laravel.Tick{
+	poll("pomodoro", time.Second, func(ctx context.Context, s *Services) { s.Pomodoro.Tick(ctx) }),
+	poll("hooks", time.Second, func(ctx context.Context, s *Services) { s.hooks.drain(ctx) }),
 	poll("bluetooth", 30*time.Second, func(ctx context.Context, s *Services) { s.Bluetooth.Refresh(ctx) }),
 	poll("network", 10*time.Second, func(ctx context.Context, s *Services) { s.Network.Refresh(ctx) }),
 	poll("adb", 10*time.Second, func(ctx context.Context, s *Services) { s.ADB.Refresh(ctx) }),

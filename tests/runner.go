@@ -27,12 +27,15 @@ func (r *Runner) Run(_ context.Context, name string, args ...string) ([]byte, er
 }
 
 // Opened returns the arguments of every `open` call, in order.
-func (r *Runner) Opened() []string {
+func (r *Runner) Opened() []string { return r.Calls("open") }
+
+// Calls returns the arguments of every call to the named command, in order.
+func (r *Runner) Calls(name string) []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var out []string
 	for _, c := range r.calls {
-		if c[0] == "open" {
+		if c[0] == name {
 			out = append(out, strings.Join(c[1:], " "))
 		}
 	}
