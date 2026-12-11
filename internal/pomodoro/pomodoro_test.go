@@ -201,6 +201,48 @@ func TestRestoresPersistedState(t *testing.T) {
 	}
 }
 
+type flakyStore struct {
+	memStore
+	fail  bool
+	saves int
+}
+
+func (f *flakyStore) Load(ctx context.Context) (State, error) {
+	if f.fail {
+		return State{}, errors.New("database is locked")
+	}
+	return f.memStore.Load(ctx)
+}
+
+func (f *flakyStore) Save(ctx context.Context, st State) error {
+	f.saves++
+	return f.memStore.Save(ctx, st)
+}
+
+func TestFailedLoadRetriesWithoutOverwritingSavedState(t *testing.T) {
+	must := mustFn(t)
+	s, store, _, clk := newTestService(t)
+	must(s.Start(bg))
+
+	flaky := &flakyStore{memStore: *store, fail: true}
+	restored := New(flaky, &recHooks{}, slog.New(slog.NewTextHandler(io.Discard, nil)), clk.now)
+	if v := restored.View(bg); v.Status != Idle {
+		t.Fatalf("unreadable state should show the default timer: %+v", v)
+	}
+	restored.Tick(bg)
+	if _, err := restored.Toggle(bg); err == nil {
+		t.Fatal("toggle must fail while the saved state cannot be read")
+	}
+	if flaky.saves != 0 {
+		t.Fatalf("saved %d times before the state was read", flaky.saves)
+	}
+
+	flaky.fail = false
+	if v := restored.View(bg); v.Status != Running || v.Mode != Focus {
+		t.Fatalf("after a successful retry: %+v", v)
+	}
+}
+
 type countHooks struct{ on, off atomic.Int32 }
 
 func (c *countHooks) FocusStarted(time.Time) { c.on.Add(1) }

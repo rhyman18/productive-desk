@@ -103,38 +103,44 @@ type Store interface {
 type effect func(Hooks)
 
 type Service struct {
-	mu     sync.Mutex
-	st     State
-	loaded bool
-	store  Store
-	hooks  Hooks
-	now    func() time.Time
-	log    *slog.Logger
+	mu         sync.Mutex
+	st         State
+	loaded     bool
+	loadFailed bool
+	store      Store
+	hooks      Hooks
+	now        func() time.Time
+	log        *slog.Logger
 }
 
 func New(store Store, hooks Hooks, log *slog.Logger, now func() time.Time) *Service {
-	return &Service{store: store, hooks: hooks, now: now, log: log}
+	return &Service{st: initial(defaultPreset), store: store, hooks: hooks, now: now, log: log}
 }
 
 // NOTE: the saved state is read on first use, not in New, because services are built before
-// migrations run and a request's database transaction only exists in its ctx.
-func (s *Service) load(ctx context.Context) {
+// migrations run and a request's database transaction only exists in its ctx. A failed read is
+// retried on the next call and nothing is saved until one succeeds, so a passing error (such as a
+// canceled request) never replaces the saved timer with a fresh one.
+func (s *Service) load(ctx context.Context) error {
 	if s.loaded {
-		return
+		return nil
 	}
-	s.loaded = true
 	st, err := s.store.Load(ctx)
 	switch {
 	case errors.Is(err, ErrNoState):
 		st = initial(defaultPreset)
 	case err != nil:
-		s.log.Warn("pomodoro state unreadable, starting fresh", "err", err)
-		st = initial(defaultPreset)
+		if !s.loadFailed {
+			s.loadFailed = true
+			s.log.Warn("pomodoro state unreadable, retrying", "err", err)
+		}
+		return err
 	case !st.valid():
 		s.log.Warn("pomodoro state invalid, starting fresh")
 		st = initial(defaultPreset)
 	}
-	s.st = st
+	s.st, s.loaded = st, true
+	return nil
 }
 
 func initial(preset int) State {
@@ -163,9 +169,8 @@ func (st State) valid() bool {
 func (s *Service) View(ctx context.Context) View {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.load(ctx)
 	now := s.now()
-	if s.rollover(now) {
+	if s.load(ctx) == nil && s.rollover(now) {
 		s.save(ctx)
 	}
 	return s.view(now)
@@ -173,7 +178,10 @@ func (s *Service) View(ctx context.Context) View {
 
 func (s *Service) Tick(ctx context.Context) {
 	s.mu.Lock()
-	s.load(ctx)
+	if s.load(ctx) != nil {
+		s.mu.Unlock()
+		return
+	}
 	now := s.now()
 	changed := s.rollover(now)
 	var effs []effect
@@ -287,7 +295,10 @@ func (st *State) reset() {
 
 func (s *Service) mutate(ctx context.Context, fn func(*State, time.Time) ([]effect, error)) (View, error) {
 	s.mu.Lock()
-	s.load(ctx)
+	if err := s.load(ctx); err != nil {
+		s.mu.Unlock()
+		return View{}, err
+	}
 	now := s.now()
 	s.rollover(now)
 	before := s.st
