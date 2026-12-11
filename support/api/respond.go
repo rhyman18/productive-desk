@@ -73,8 +73,6 @@ func classify(err error) Error {
 		return Error{http.StatusBadRequest, "task text must be 1-200 characters"}
 	case errors.Is(err, today.ErrConflict):
 		return Error{http.StatusConflict, "task changed, refresh and try again"}
-	case errors.Is(err, today.ErrNoHistory):
-		return Error{http.StatusNotFound, "belum ada riwayat task"}
 	case errors.Is(err, scratch.ErrConflict):
 		return Error{http.StatusConflict, "catatan diubah di luar dashboard"}
 	case errors.Is(err, scratch.ErrTooLong):

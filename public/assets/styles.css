@@ -220,6 +220,9 @@ h2 { font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
 .tdlg { width: 560px; max-width: 92vw; margin: auto; border: 0; color: var(--ink); box-shadow: 0 30px 60px -20px rgba(var(--shadow-rgb),.55); }
 .tdlg::backdrop { background: rgba(20,23,27,.35); }
 .tdlg-list { max-height: calc(38px * 14); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; background: repeating-linear-gradient(var(--card-paper) 0 25px, var(--card-line) 25px 26px, var(--card-paper) 26px 38px); background-attachment: local; }
+.hday { height: 38px; display: flex; align-items: center; font-size: 13px; font-weight: 700; color: var(--accent); }
+.hist .box, .hist .tx { cursor: default; }
+.hist .tx:hover { background: none; }
 .box { flex: none; width: 18px; height: 18px; border: 2px solid var(--ink); border-radius: 4px; position: relative; cursor: pointer; }
 .todo.done { color: var(--ink2); }
 .todo.done .box { background: var(--accent); border-color: var(--accent); }

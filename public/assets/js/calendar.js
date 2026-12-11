@@ -1,7 +1,4 @@
-import { $, el, icon, pickIcon, pad, hhmm, dateKey, startOfDay, now, api, toast } from './util.js';
-
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+import { $, el, icon, pickIcon, pad, hhmm, dateKey, startOfDay, now, api, toast, DAYS, MONTHS } from './util.js';
 
 const EVENT_ICONS = [
   [/stand-?up|daily|sync/i, 'users'],

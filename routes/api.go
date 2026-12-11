@@ -11,7 +11,7 @@ import (
 	"app/handlers/applaunches"
 	"app/handlers/calendarevents"
 	"app/handlers/calendarmonths"
-	"app/handlers/donelaunches"
+	"app/handlers/donetasks"
 	"app/handlers/folderlaunches"
 	"app/handlers/pomodoroactions"
 	"app/handlers/projectlaunches"
@@ -32,8 +32,8 @@ func API(route *routing.Router, cfg *config.Config) {
 	route.Post("/open/app/{id}", applaunches.Store)
 	route.Post("/open/folder/{id}", folderlaunches.Store)
 	route.Post("/open/project/{name}", projectlaunches.Store)
-	route.Post("/open/done", donelaunches.Store)
 	route.Post("/today/{op}", todaytasks.Store)
+	route.Get("/done", donetasks.Index)
 	route.Post("/adb/connect", adbconnections.Store)
 	route.Post("/adb/start", adbservers.Store)
 	route.Post("/adb/install", apkinstalls.Store)

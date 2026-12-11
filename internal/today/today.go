@@ -13,7 +13,6 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"app/internal/fsx"
 	"app/models"
 )
 
@@ -21,7 +20,6 @@ var (
 	ErrConflict    = errors.New("task changed since it was read")
 	ErrNotFound    = errors.New("task not found")
 	ErrInvalidText = errors.New("task text must be 1-200 characters")
-	ErrNoHistory   = errors.New("no completed tasks archived yet")
 )
 
 const maxText = 200
@@ -39,22 +37,19 @@ type Today struct {
 	Next  string `json:"next"`
 }
 
-type Editor interface {
-	OpenInEditor(ctx context.Context, path string) error
+type Day struct {
+	Day   string   `json:"day"`
+	Tasks []string `json:"tasks"`
 }
 
 type Service struct {
-	mu         sync.Mutex
-	exportPath string
-	editor     Editor
-	log        *slog.Logger
-	now        func() time.Time
+	mu  sync.Mutex
+	log *slog.Logger
+	now func() time.Time
 }
 
-// New returns the today list. OpenDone regenerates exportPath, a read-only markdown copy of the
-// archive, and opens it in the editor.
-func New(exportPath string, editor Editor, log *slog.Logger, now func() time.Time) *Service {
-	return &Service{exportPath: exportPath, editor: editor, log: log, now: now}
+func New(log *slog.Logger, now func() time.Time) *Service {
+	return &Service{log: log, now: now}
 }
 
 func (s *Service) Read(ctx context.Context) (Today, error) {
@@ -135,30 +130,25 @@ func (s *Service) SetNext(ctx context.Context, text string) (Today, error) {
 	})
 }
 
-func (s *Service) OpenDone(ctx context.Context) error {
-	rows, err := model.Query[models.DoneTask]().OrderBy("id").Get(ctx)
+// NOTE: rolls the list over first, so the tasks finished yesterday show even before the dashboard
+// has read today's list.
+func (s *Service) History(ctx context.Context) ([]Day, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.rollover(ctx)
+	rows, err := model.Query[models.DoneTask]().OrderByDesc("day").OrderBy("id").Get(ctx)
 	if err != nil {
-		return fmt.Errorf("load done tasks: %w", err)
+		return nil, fmt.Errorf("load done tasks: %w", err)
 	}
-	if len(rows) == 0 {
-		return ErrNoHistory
-	}
-	if err := fsx.WriteAtomic(s.exportPath, []byte(exportDone(rows)), 0o400); err != nil {
-		return err
-	}
-	return s.editor.OpenInEditor(ctx, s.exportPath)
-}
-
-func exportDone(rows []models.DoneTask) string {
-	var b strings.Builder
-	b.WriteString("# Done\n")
-	for i, r := range rows {
-		if i == 0 || r.Day != rows[i-1].Day {
-			fmt.Fprintf(&b, "\n## %s\n", r.Day)
+	days := []Day{}
+	for _, r := range rows {
+		if n := len(days); n == 0 || days[n-1].Day != r.Day {
+			days = append(days, Day{Day: r.Day})
 		}
-		fmt.Fprintf(&b, "- [x] %s\n", r.Text)
+		last := &days[len(days)-1]
+		last.Tasks = append(last.Tasks, r.Text)
 	}
-	return b.String()
+	return days, nil
 }
 
 func (s *Service) modify(ctx context.Context, fn func(context.Context, []models.Task, *models.TodayList) error) (Today, error) {

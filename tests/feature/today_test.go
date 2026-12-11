@@ -3,8 +3,7 @@ package feature_test
 import (
 	"io"
 	"log/slog"
-	"os"
-	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +14,6 @@ import (
 
 	"app/internal/today"
 	"app/models"
-	"app/services"
 	"app/tests"
 )
 
@@ -54,38 +52,31 @@ func TestTodayTasks(t *testing.T) {
 	client.AssertDatabaseHas("tasks", db.Values{"text": "First task", "done": true})
 }
 
-func TestOpenDoneExportsTheArchive(t *testing.T) {
+func TestDoneHistoryListsTheArchiveNewestDayFirst(t *testing.T) {
 	client := tests.New(t)
-	mac := tests.FakeMac(client)
+	tests.FakeMac(client)
+	history := func() *webtest.Response { return tests.Do(client, "GET", "/api/done", "", nil) }
 
-	tests.Do(client, "POST", "/api/open/done", "", sameOrigin).AssertNotFound().AssertExactJSON(map[string]string{"error": "belum ada riwayat task"})
+	history().AssertOK().AssertExactJSON(map[string]any{"days": []any{}})
 
-	for _, row := range []models.DoneTask{{Day: "2026-12-01", Text: "Fix bug"}, {Day: "2026-12-01", Text: "Deploy"}, {Day: "2026-12-03", Text: "Review PR"}} {
+	for _, row := range []models.DoneTask{{Day: "2026-12-01", Text: "Fix bug"}, {Day: "2026-12-03", Text: "Review PR"}, {Day: "2026-12-01", Text: "Deploy"}} {
 		if err := model.Create(client.Context(), &row); err != nil {
 			t.Fatal(err)
 		}
 	}
-	tests.Do(client, "POST", "/api/open/done", "", sameOrigin).AssertNoContent()
-
-	path := filepath.Join(services.From(client.Context()).Dir, "done-history.md")
-	data, err := os.ReadFile(path)
-	if want := "# Done\n\n## 2026-12-01\n- [x] Fix bug\n- [x] Deploy\n\n## 2026-12-03\n- [x] Review PR\n"; err != nil || string(data) != want {
-		t.Fatalf("export = %q, %v", data, err)
-	}
-	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o400 {
-		t.Fatalf("export mode = %v", fi.Mode().Perm())
-	}
-	tests.Do(client, "POST", "/api/open/done", "", sameOrigin).AssertNoContent()
-	if got := mac.Opened(); len(got) != 2 || !strings.HasSuffix(got[1], " "+path) {
-		t.Fatalf("opened = %q", got)
-	}
+	history().AssertOK().AssertExactJSON(map[string]any{"days": []any{
+		map[string]any{"day": "2026-12-03", "tasks": []any{"Review PR"}},
+		map[string]any{"day": "2026-12-01", "tasks": []any{"Fix bug", "Deploy"}},
+	}})
+	tests.Do(client, "GET", "/api/done", "", map[string]string{"X-Desk-Token": ""}).AssertUnauthorized()
+	tests.Do(client, "POST", "/api/open/done", "", sameOrigin).AssertNotFound()
 }
 
 func TestTodayRolloverArchivesDoneTasksOnNewDay(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
 	day := time.Date(2026, 12, 1, 9, 0, 0, 0, time.Local)
-	s := today.New("", nil, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return day })
+	s := today.New(slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return day })
 	must := func(got today.Today, err error) today.Today {
 		t.Helper()
 		if err != nil {
@@ -115,6 +106,13 @@ func TestTodayRolloverArchivesDoneTasksOnNewDay(t *testing.T) {
 	client.AssertDatabaseCount("done_tasks", 2)
 
 	day = day.Add(48 * time.Hour)
+	history, err := s.History(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []today.Day{{Day: "2026-12-02", Tasks: []string{"Prioritas 2"}}, {Day: "2026-12-01", Tasks: []string{"Prioritas 1", "Prioritas 3"}}}; !reflect.DeepEqual(history, want) {
+		t.Fatalf("history must roll over first: %+v", history)
+	}
 	if got := must(s.Read(ctx)); len(got.Tasks) != 0 {
 		t.Fatalf("second rollover = %+v", got)
 	}

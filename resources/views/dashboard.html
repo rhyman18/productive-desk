@@ -83,7 +83,7 @@
       </section>
 
       <section class="card hang" aria-label="Today">
-        <div class="card-h"><h2>Today</h2><span class="card-meta"><span class="sub" id="todaycount"></span><button class="pill" id="todaymore" hidden><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span id="todaymoren"></span></button><button class="linkbtn" id="todayhist" title="Buka semua task yang sudah selesai (done.md) di VS Code"><svg class="ic" aria-hidden="true"><use href="#i-scroll-text"/></svg>History</button><button class="edit" id="todayadd" aria-label="Tambah task"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button></span></div>
+        <div class="card-h"><h2>Today</h2><span class="card-meta"><span class="sub" id="todaycount"></span><button class="pill" id="todaymore" hidden><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span id="todaymoren"></span></button><button class="linkbtn" id="todayhist" title="Lihat semua task yang sudah selesai" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-scroll-text"/></svg>History</button><button class="edit" id="todayadd" aria-label="Tambah task"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button></span></div>
         <div id="todolist"></div>
         <div class="nextline" id="todaynext"></div>
       </section>
@@ -131,6 +131,10 @@
   <dialog class="card tdlg" id="todaydlg" closedby="any" aria-labelledby="tdlgtitle">
     <div class="card-h"><h2 id="tdlgtitle">Today</h2><span class="card-meta"><span class="sub" id="tdlgcount"></span><button class="edit" id="tdlgadd" aria-label="Tambah task"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button><button class="edit" id="tdlgclose" aria-label="Tutup" autofocus><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></span></div>
     <div class="tdlg-list" id="tdlglist"></div>
+  </dialog>
+  <dialog class="card tdlg" id="histdlg" closedby="any" aria-labelledby="hdlgtitle">
+    <div class="card-h"><h2 id="hdlgtitle">History</h2><span class="card-meta"><span class="sub" id="hdlgcount"></span><button class="edit" id="hdlgclose" aria-label="Tutup" autofocus><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></span></div>
+    <div class="tdlg-list hist" id="hdlglist" tabindex="0" aria-labelledby="hdlgtitle"></div>
   </dialog>
   <div class="toast" id="toast" role="status" hidden></div>
 </div>
