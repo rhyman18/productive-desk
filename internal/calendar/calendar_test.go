@@ -192,6 +192,28 @@ func TestServiceReportsStatus(t *testing.T) {
 	}
 }
 
+func TestGoogleUsesTokenSavedByAnotherProcess(t *testing.T) {
+	g, refreshes := setupGoogle(t, time.Now().Add(time.Hour))
+	ctx := context.Background()
+	if _, err := g.Events(ctx, "primary", time.Now(), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if g.CanWrite(ctx) {
+		t.Fatal("read-only token reported as writable")
+	}
+
+	g.Tokens.Save(ctx, Token{AccessToken: "fresh", RefreshToken: "rt-1", Scope: Scope, Expiry: time.Now().Add(time.Hour)})
+	if !g.CanWrite(ctx) {
+		t.Fatal("token saved by `make auth` was not picked up")
+	}
+	if _, err := g.Events(ctx, "primary", time.Now(), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if saved, _ := g.Tokens.Load(ctx); saved.Scope != Scope || *refreshes != 1 {
+		t.Fatalf("saved = %+v, refreshes = %d", saved, *refreshes)
+	}
+}
+
 func writeGoogle(t *testing.T, scope string, h http.HandlerFunc) *Google {
 	t.Helper()
 	srv := httptest.NewServer(h)

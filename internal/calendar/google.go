@@ -139,8 +139,7 @@ type Google struct {
 	APIBase    string
 	Now        func() time.Time
 
-	mu  sync.Mutex
-	tok *Token
+	mu sync.Mutex
 }
 
 func (g *Google) Events(ctx context.Context, calendarID string, from, to time.Time) ([]Event, error) {
@@ -251,16 +250,11 @@ func (g *Google) writeEvent(ctx context.Context, method, calendarID, eventID str
 }
 
 func (g *Google) CanWrite(ctx context.Context) bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.tok == nil {
-		t, err := g.Tokens.Load(ctx)
-		if err != nil {
-			return false
-		}
-		g.tok = &t
+	tok, err := g.Tokens.Load(ctx)
+	if err != nil {
+		return false
 	}
-	for _, s := range strings.Fields(g.tok.Scope) {
+	for _, s := range strings.Fields(tok.Scope) {
 		if s == Scope || s == "https://www.googleapis.com/auth/calendar" {
 			return true
 		}
@@ -292,7 +286,7 @@ func (g *Google) do(ctx context.Context, method, u string, payload any) ([]byte,
 		}
 	}
 	for attempt := 0; attempt < 2; attempt++ {
-		access, err := g.accessToken(ctx)
+		access, err := g.accessToken(ctx, attempt > 0)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -318,7 +312,6 @@ func (g *Google) do(ctx context.Context, method, u string, payload any) ([]byte,
 			return nil, 0, fmt.Errorf("read response: %w", err)
 		}
 		if resp.StatusCode == http.StatusUnauthorized && attempt == 0 {
-			g.expireAccessToken()
 			continue
 		}
 		return body, resp.StatusCode, nil
@@ -396,25 +389,23 @@ func (it apiEvent) toEvent() (Event, bool) {
 	}, true
 }
 
-func (g *Google) accessToken(ctx context.Context) (string, error) {
+// NOTE: the token is read from Tokens on every call and never kept, so a `make auth` run in another
+// process takes effect at once and a refresh never writes an old token over the new one.
+func (g *Google) accessToken(ctx context.Context, forceRefresh bool) (string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
 	if _, err := os.Stat(g.SecretPath); errors.Is(err, fs.ErrNotExist) {
 		return "", ErrNotConfigured
 	}
-	if g.tok == nil {
-		t, err := g.Tokens.Load(ctx)
-		if err != nil {
-			return "", err
-		}
-		g.tok = &t
+	tok, err := g.Tokens.Load(ctx)
+	if err != nil {
+		return "", err
 	}
-	if g.tok.AccessToken != "" && g.now().Add(time.Minute).Before(g.tok.Expiry) {
-		return g.tok.AccessToken, nil
+	if !forceRefresh && tok.AccessToken != "" && g.now().Add(time.Minute).Before(tok.Expiry) {
+		return tok.AccessToken, nil
 	}
-	if g.tok.RefreshToken == "" {
-		g.tok = nil
+	if tok.RefreshToken == "" {
 		return "", ErrNotConnected
 	}
 
@@ -425,34 +416,22 @@ func (g *Google) accessToken(ctx context.Context) (string, error) {
 	fresh, err := requestToken(ctx, g.client(), secret.TokenURI, url.Values{
 		"client_id":     {secret.ClientID},
 		"client_secret": {secret.ClientSecret},
-		"refresh_token": {g.tok.RefreshToken},
+		"refresh_token": {tok.RefreshToken},
 		"grant_type":    {"refresh_token"},
 	}, g.now())
 	if err != nil {
-		if errors.Is(err, ErrNotConnected) {
-			g.tok = nil
-		}
 		return "", err
 	}
 	if fresh.RefreshToken == "" {
-		fresh.RefreshToken = g.tok.RefreshToken
+		fresh.RefreshToken = tok.RefreshToken
 	}
 	if fresh.Scope == "" {
-		fresh.Scope = g.tok.Scope
+		fresh.Scope = tok.Scope
 	}
-	g.tok = &fresh
 	if err := g.Tokens.Save(ctx, fresh); err != nil {
 		return "", fmt.Errorf("persist refreshed token: %w", err)
 	}
 	return fresh.AccessToken, nil
-}
-
-func (g *Google) expireAccessToken() {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.tok != nil {
-		g.tok.AccessToken = ""
-	}
 }
 
 func (g *Google) client() *http.Client {
