@@ -1,32 +1,48 @@
 # ~/desk
 
-Dashboard desktop bergaya pegboard untuk Plash: kalender bulanan + Google Calendar, pomodoro, launcher app, project terbaru di `~/Work/Codebase`, `today.md`, status Bluetooth, dan koneksi jaringan (Ethernet/Wi-Fi).
+Dashboard desktop bergaya pegboard untuk Plash: kalender bulanan + Google Calendar, pomodoro, launcher app, project terbaru di `~/Work/Codebase`, task hari ini, catatan, shortcut SSH, status Bluetooth, dan koneksi jaringan (Ethernet/Wi-Fi).
 
-Isinya satu daemon kecil, `deskd` (Go, tanpa dependency eksternal), yang jalan di `127.0.0.1:7777` dan menyajikan halaman dashboard-nya sendiri.
+Isinya satu daemon kecil, `deskd`, dibangun dengan [Laravel for Go](https://github.com/laravel/go) (`go.laravel.com` v0.3.0). Daemon ini jalan di `127.0.0.1:7777` dan menyajikan halaman dashboard-nya sendiri (HTML/CSS/JS biasa, tanpa build Node). Data fitur disimpan di SQLite (`~/.config/desk/desk.sqlite`); `config.json` tetap berupa file.
 
 ```
 Plash ──► http://127.0.0.1:7777 ──► deskd
-                                    ├─ server     handler HTTP tipis + guard keamanan
-                                    ├─ dashboard  merangkai /api/state dari semua service
-                                    ├─ pomodoro   timer di server (tetap jalan walau halaman reload)
-                                    ├─ calendar   Google Calendar API (OAuth2 + PKCE), cache 5 menit
-                                    ├─ apps       launcher (allowlist dari config), deteksi app yang jalan
-                                    ├─ projects   scan ~/Work/Codebase, deteksi Android/Go/Tizen/JS
-                                    ├─ today      baca/centang today.md
-                                    ├─ scratch    catatan cepat (scratchpad.md), anti-bentrok
-                                    ├─ ssh        shortcut SSH (ssh.json), buka di Terminal
-                                    └─ system     Bluetooth, koneksi Ethernet/Wi-Fi, device ADB, port service lokal
+                                    ├─ routes/, handlers/  handler HTTP tipis per resource
+                                    ├─ support/api         guard keamanan (Host, token, Origin) dan format error JSON
+                                    ├─ services/           merangkai semua service + tick (polling) di server
+                                    ├─ internal/dashboard  merangkai /api/state dari semua service
+                                    ├─ internal/pomodoro   timer di server (tetap jalan walau halaman reload)
+                                    ├─ internal/calendar   Google Calendar API (OAuth2 + PKCE), cache 5 menit
+                                    ├─ internal/apps       launcher (allowlist dari config), deteksi app yang jalan
+                                    ├─ internal/projects   scan ~/Work/Codebase, deteksi Android/Go/Tizen/JS
+                                    ├─ internal/today      task hari ini + arsip task selesai
+                                    ├─ internal/scratch    catatan cepat, anti-bentrok
+                                    ├─ internal/ssh        shortcut SSH, buka di Terminal
+                                    ├─ internal/system     Bluetooth, koneksi Ethernet/Wi-Fi, device ADB, port service lokal
+                                    └─ models/, database/  tabel SQLite dan migrasinya
 ```
 
 ## Install
 
-Butuh Go 1.22+, Xcode Command Line Tools (untuk `swiftc`), dan Plash.
+Butuh Go 1.27+, Xcode Command Line Tools (untuk `swiftc`), dan Plash.
 
 ```sh
 cd ~/Work/desk
-make install      # test, build, pasang deskd + helper baterai Bluetooth, jalan otomatis saat login (launchd)
-make doctor       # cek app, folder, koneksi, Google, Shortcuts
+make install      # test, build, migrasi database, pasang deskd + helper baterai Bluetooth, jalan otomatis saat login (launchd)
+make doctor       # cek app, folder, database, koneksi, Google, Shortcuts
 ```
+
+`make install` menyalin `public/` ke `~/.local/share/desk` (folder kerja daemon) dan menjalankan migrasi ke `~/.config/desk/desk.sqlite` (chmod 600).
+
+### Pindah dari deskd versi file
+
+Versi sebelumnya menyimpan data di `pomodoro.json`, `today.md`, `done.md`, `scratchpad.md`, `ssh.json`, dan `google-token.json`. Sekali saja, sebelum `make install`:
+
+```sh
+make import       # hentikan deskd lama, migrasi, lalu salin isi file-file itu ke database
+make install
+```
+
+Import hanya membaca file lama (tidak mengubah atau menghapusnya) dan menampilkan ringkasan per sumber. Tabel yang sudah berisi dilewati; `make import ARGS=--force` menimpanya. Baris `today.md` selain task dan `next:` (judul, catatan) tidak ikut diimpor dan jumlahnya disebutkan di ringkasan.
 
 Lalu di Plash: **Add Website** → `http://127.0.0.1:7777/`.
 Klik di dashboard hanya jalan saat **Browsing Mode** Plash aktif. Pasang shortcut keyboard untuk Browsing Mode di setting Plash supaya cepat toggle.
@@ -47,7 +63,7 @@ Perintah lain: `make restart`, `make logs`, `make uninstall`.
 make auth
 ```
 
-Browser akan terbuka untuk login. Akses yang diminta adalah lihat dan ubah event (`calendar.events`), tidak termasuk pengaturan atau berbagi kalender. Token disimpan di `~/.config/desk/google-token.json` (chmod 600). deskd langsung memakainya tanpa restart.
+Browser akan terbuka untuk login. Akses yang diminta adalah lihat dan ubah event (`calendar.events`), tidak termasuk pengaturan atau berbagi kalender. Token disimpan di database (`desk.sqlite`, chmod 600). deskd langsung memakainya tanpa restart.
 
 ### Menambah, mengedit, dan menghapus jadwal
 
@@ -72,18 +88,9 @@ deskd menjalankan dua shortcut saat sesi fokus mulai dan selesai. Buat di app **
 Atur di **System Settings → Focus** app mana yang dibungkam (misalnya WhatsApp dan Slack).
 Notifikasi "Focus selesai / Break selesai" dikirim lewat `osascript`; kalau tidak muncul, izinkan notifikasi untuk **Script Editor** di System Settings → Notifications.
 
-## today.md
+## Today
 
-Lokasi default `~/.config/desk/today.md` (tombol pensil di kartu Today membukanya di VS Code). Format:
-
-```md
-- [x] Fix refresh token expiry
-- [ ] Review PR #142 aptavisupdater
-- [ ] Deploy aptacomv2 ke staging
-next: tulis test untuk auth middleware
-```
-
-Semua bisa diedit langsung dari dashboard (Browsing Mode Plash harus aktif):
+Task hari ini dan langkah **Next** disimpan di database. Semua diedit langsung dari dashboard (Browsing Mode Plash harus aktif):
 
 - Klik kotak untuk mencentang.
 - Klik teks task untuk mengedit. Enter menyimpan, Esc membatalkan, mengosongkan teks lalu Enter menghapus task.
@@ -92,13 +99,13 @@ Semua bisa diedit langsung dari dashboard (Browsing Mode Plash harus aktif):
 
 - Tombol daftar di ujung baris **Next** memindahkan isi Next menjadi task baru, lalu mengosongkan Next. Ini hanya terjadi kalau kamu klik.
 
-Saat hari berganti, task yang sudah dicentang dipindahkan dari `today.md` ke `~/.config/desk/done.md` di bawah judul tanggalnya (misalnya `## 2026-12-01`), jadi riwayatnya tetap ada. Task yang belum selesai dan baris Next tidak diubah. Ini terjadi otomatis pertama kali dashboard membaca `today.md` di hari yang baru.
+Saat hari berganti, task yang sudah dicentang dipindahkan ke arsip task selesai di bawah tanggalnya, jadi riwayatnya tetap ada. Task yang belum selesai dan Next tidak diubah. Ini terjadi otomatis pertama kali dashboard membaca daftar di hari yang baru. Tombol riwayat menulis arsip itu ke `~/.config/desk/done-history.md` (hanya-baca, dibuat ulang setiap kali) lalu membukanya di editor.
 
-Perubahan langsung ditulis ke `today.md`. Kalau file itu sedang diubah di editor pada saat yang sama, dashboard menolak perubahan yang bentrok, jadi isi file tidak tertimpa. Ikon dipilih dari kata kunci (fix/bug, review/PR, deploy, test, ...).
+Kalau daftar berubah dari tab lain di antara dua klik, dashboard menolak perubahan yang bentrok dan minta refresh. Ikon dipilih dari kata kunci (fix/bug, review/PR, deploy, test, ...).
 
 ## Konfigurasi
 
-`~/.config/desk/config.json` dibuat otomatis saat pertama jalan. Setelah mengubahnya, jalankan `make restart`.
+`~/.config/desk/config.json` dibuat otomatis saat pertama jalan. Setelah mengubahnya, jalankan `make restart`. Port diatur lewat `SERVER_PORT` di plist launchd (default `7777`), bukan lagi lewat `config.json`.
 
 | Field | Isi |
 |---|---|
@@ -106,19 +113,16 @@ Perubahan langsung ditulis ke `today.md`. Kalau file itu sedang diubah di editor
 | `folders` | Kotak folder di bagian Work |
 | `projectsRoot`, `projectsLimit` | Sumber daftar project terbaru |
 | `hiddenProjects` | Project yang tidak pernah tampil (default: `aptacomv2`) |
-| `todayFile`, `editorApp` | Lokasi today.md dan editor untuk membuka project |
-| `doneFile` | Arsip task selesai per tanggal (default `~/.config/desk/done.md`) |
+| `editorApp` | Editor untuk membuka project dan riwayat task selesai |
 | `focusOnShortcut`, `focusOffShortcut` | Nama shortcut Focus (kosongkan untuk mematikan) |
 | `calendarId` | Default `primary` |
 | `holidayCalendarId` | Default `id.indonesian#holiday@group.v.calendar.google.com`; kosongkan untuk mematikan hari libur |
-| `port` | Default `7777` (ubah juga URL di Plash) |
 | `adbPath`, `scrcpyPath` | adb dari Android SDK (sama dengan Android Studio) dan scrcpy untuk tombol Mirror; tombol Logcat membuka Android Studio (Logcat); tombol + untuk `adb connect` (port default 5555). deskd tidak menyalakan adb server sendiri karena macOS memblokir akses jaringan lokal server yang dijalankan launchd; pakai tombol Start (Terminal) atau Android Studio |
 | `apkInstallScript` | Script untuk tombol Install APK di tab Android (kosong = tombol disembunyikan); dijalankan di Terminal dari foldernya sendiri |
 | `services` | Port service lokal yang selalu ditampilkan di tab Services, juga saat mati (default MySQL 3306, PostgreSQL 5432, Redis 6379) |
 | `dockerSocket` | Socket Docker Engine; container yang jalan otomatis muncul di tab Services (default `/var/run/docker.sock`, OrbStack dan Docker Desktop) |
-| `scratchFile` | File kartu Notes (default `~/.config/desk/scratchpad.md`) |
 
-Shortcut SSH (tab SSH) disimpan di `~/.config/desk/ssh.json`; tombol Connect membuka Terminal dengan `ssh -p <port> -- <user>@<ip>` dan langsung menyimpannya.
+Shortcut SSH (tab SSH) disimpan di database; tombol Connect membuka Terminal dengan `ssh -p <port> -- <user>@<ip>` dan langsung menyimpannya.
 
 Kalau path app berbeda (misalnya NetBird terpasang dengan nama lain), `make doctor` akan menandainya `MISSING`.
 
@@ -144,6 +148,7 @@ Kartu di pojok kanan bawah menunjukkan Mac tersambung lewat **Ethernet** atau **
 ## Keamanan
 
 - Hanya listen di `127.0.0.1`. Header `Host` dicek untuk mencegah DNS rebinding.
+- Database `~/.config/desk/desk.sqlite` (chmod 600) berisi token Google; jangan dibagikan.
 - Semua `/api/*` butuh token acak (`~/.config/desk/token`, chmod 600) yang hanya bisa dibaca oleh halaman dari deskd sendiri.
 - POST ditolak kalau `Origin`/`Sec-Fetch-Site` bukan dari deskd.
 - Launcher hanya membuka app/folder yang ada di config dan project yang benar-benar ada di `projectsRoot` (tidak menerima path bebas).
@@ -153,9 +158,9 @@ Kartu di pojok kanan bawah menunjukkan Mac tersambung lewat **Ethernet** atau **
 
 ```sh
 make test
-DESK_HOME=/tmp/desk-dev DESK_LOG_LEVEL=debug go run ./cmd/deskd
+make dev          # http://127.0.0.1:7778, config dan database di storage/desk-dev
 ```
 
-`DESK_HOME` memindahkan folder config/state supaya tidak mengganggu instalasi utama. Kalau daemon utama sedang jalan, ganti `port` di `/tmp/desk-dev/config.json` dulu.
+`make dev` memakai `DESK_HOME=storage/desk-dev`, port 7778, dan database sendiri, jadi tidak mengganggu instalasi utama. `LOG_LEVEL=debug make dev` menampilkan log detail. Perintah lain: `go run . route:list`, `go run . list`.
 
-Font: Archivo (SIL OFL, `web/assets/fonts/OFL.txt`). Ikon: Lucide (ISC).
+Font: Archivo (SIL OFL, `public/assets/fonts/OFL.txt`). Ikon: Lucide (ISC).
