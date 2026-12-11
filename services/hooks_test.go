@@ -46,3 +46,15 @@ func TestHookQueueRunsInOrderAndDropsWhenFull(t *testing.T) {
 		t.Fatal("an empty shortcut name must not be queued")
 	}
 }
+
+func TestHooksDrainOnShutdown(t *testing.T) {
+	for _, tick := range Ticks {
+		if tick.Name == "hooks" {
+			if !tick.RunOnShutdown {
+				t.Fatal("the hooks tick must run on shutdown so a queued Focus Off still runs")
+			}
+			return
+		}
+	}
+	t.Fatal("no hooks tick")
+}

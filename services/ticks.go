@@ -11,11 +11,19 @@ import (
 // commands like doctor or migrate never poll the system.
 var Ticks = []laravel.Tick{
 	poll("pomodoro", time.Second, func(ctx context.Context, s *Services) { s.Pomodoro.Tick(ctx) }),
-	poll("hooks", time.Second, func(ctx context.Context, s *Services) { s.hooks.drain(ctx) }),
+	drainHooks(),
 	poll("bluetooth", 30*time.Second, func(ctx context.Context, s *Services) { s.Bluetooth.Refresh(ctx) }),
 	poll("network", 10*time.Second, func(ctx context.Context, s *Services) { s.Network.Refresh(ctx) }),
 	poll("adb", 10*time.Second, func(ctx context.Context, s *Services) { s.ADB.Refresh(ctx) }),
 	poll("ports", 10*time.Second, func(ctx context.Context, s *Services) { s.Ports.Refresh(ctx) }),
+}
+
+// NOTE: the hooks tick also runs once on shutdown, after requests and the pomodoro tick have
+// stopped, so a "Focus Off" queued just before a restart still runs instead of leaving Focus on.
+func drainHooks() laravel.Tick {
+	t := poll("hooks", time.Second, func(ctx context.Context, s *Services) { s.hooks.drain(ctx) })
+	t.RunOnShutdown = true
+	return t
 }
 
 func poll(name string, every time.Duration, refresh func(context.Context, *Services)) laravel.Tick {
