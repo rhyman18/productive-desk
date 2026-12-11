@@ -10,6 +10,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
+	"app/internal/apps"
 	deskconfig "app/internal/config"
 	"app/internal/dashboard"
 	"app/internal/execx"
@@ -22,7 +23,9 @@ type Services struct {
 	Cfg   deskconfig.Config
 	Token string
 
-	Mac       macos.Mac
+	// NOTE: a pointer so tests can swap Mac.Run for a fake after the services are built.
+	Mac       *macos.Mac
+	Apps      *apps.Service
 	Bluetooth *system.Bluetooth
 	Network   *system.Network
 	ADB       *system.ADB
@@ -38,12 +41,14 @@ func New(env *config.Env, app *laravel.App) Services {
 		return s
 	}
 	log := slog.New(defaultHandler{})
-	s.Mac = macos.Mac{Run: execx.OS{Timeout: 20 * time.Second}}
+	s.Mac = &macos.Mac{Run: execx.OS{Timeout: 20 * time.Second}}
+	s.Apps = apps.New(s.Cfg, s.Mac, log)
 	s.Bluetooth = system.NewBluetooth(s.Mac.Run, filepath.Join(s.Dir, "bt-battery.json"), log)
 	s.Network = system.NewNetwork(s.Mac.Run, log)
 	s.ADB = system.NewADB(s.Mac.Run, s.Cfg.AdbPath, s.Cfg.ScrcpyPath, s.Cfg.ApkInstallScript, log)
 	s.Ports = system.NewPorts(s.Mac.Run, s.Cfg.Services, s.Cfg.DockerSocket, log)
 	s.Dashboard = &dashboard.Service{
+		Apps:      s.Apps,
 		Bluetooth: s.Bluetooth,
 		Network:   s.Network,
 		ADB:       s.ADB,

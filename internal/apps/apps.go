@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"desk/internal/config"
+	"app/internal/config"
 )
 
 var ErrNotFound = errors.New("not found")

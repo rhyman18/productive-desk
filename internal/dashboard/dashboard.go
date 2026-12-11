@@ -5,11 +5,14 @@ import (
 	"log/slog"
 	"time"
 
+	"app/internal/apps"
 	"app/internal/system"
 )
 
 type State struct {
 	Now       time.Time                `json:"now"`
+	Apps      []apps.App               `json:"apps"`
+	Folders   []apps.Folder            `json:"folders"`
 	Bluetooth system.BluetoothSnapshot `json:"bluetooth"`
 	Network   system.NetworkStatus     `json:"network"`
 	ADB       system.ADBSnapshot       `json:"adb"`
@@ -18,6 +21,10 @@ type State struct {
 }
 
 type Service struct {
+	Apps interface {
+		Apps(ctx context.Context) []apps.App
+		Folders() []apps.Folder
+	}
 	Bluetooth interface {
 		Snapshot() system.BluetoothSnapshot
 	}
@@ -31,6 +38,8 @@ type Service struct {
 func (s *Service) State(ctx context.Context) State {
 	return State{
 		Now:       s.Now(),
+		Apps:      s.Apps.Apps(ctx),
+		Folders:   s.Apps.Folders(),
 		Bluetooth: s.Bluetooth.Snapshot(),
 		Network:   s.Network.Snapshot(),
 		ADB:       s.ADB.Snapshot(),
