@@ -9,6 +9,8 @@ import (
 	"app/handlers/adbservers"
 	"app/handlers/apkinstalls"
 	"app/handlers/applaunches"
+	"app/handlers/calendarevents"
+	"app/handlers/calendarmonths"
 	"app/handlers/donelaunches"
 	"app/handlers/folderlaunches"
 	"app/handlers/pomodoroactions"
@@ -22,6 +24,10 @@ import (
 
 func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/state", state.Show)
+	route.Get("/calendar", calendarmonths.Show)
+	route.Post("/calendar/events", calendarevents.Store)
+	route.Put("/calendar/events/{id}", calendarevents.Update)
+	route.Delete("/calendar/events/{id}", calendarevents.Destroy)
 	route.Post("/pomodoro/{action}", pomodoroactions.Store)
 	route.Post("/open/app/{id}", applaunches.Store)
 	route.Post("/open/folder/{id}", folderlaunches.Store)

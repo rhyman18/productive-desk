@@ -16,7 +16,7 @@ type Source interface {
 }
 
 type Writer interface {
-	CanWrite() bool
+	CanWrite(ctx context.Context) bool
 	CreateEvent(ctx context.Context, calendarID string, w EventWrite) (Event, error)
 	UpdateEvent(ctx context.Context, calendarID, eventID string, w EventWrite) (Event, error)
 	DeleteEvent(ctx context.Context, calendarID, eventID string) error
@@ -174,7 +174,7 @@ func (s *Service) Month(ctx context.Context, year int, month time.Month) MonthVi
 		}
 	}
 
-	v.CanWrite = s.writer != nil && s.writer.CanWrite()
+	v.CanWrite = s.writer != nil && s.writer.CanWrite(ctx)
 	v.EventDays = eventDays(monthEvents, gridStart, gridEnd)
 	if monthEvents != nil {
 		v.Events = monthEvents

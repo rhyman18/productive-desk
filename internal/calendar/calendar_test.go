@@ -22,6 +22,20 @@ const eventsJSON = `{"items":[
   {"id":"4","summary":"","eventType":"workingLocation","start":{"date":"2026-11-30"},"end":{"date":"2026-12-01"}}
 ]}`
 
+type memTokens struct{ tok *Token }
+
+func (m *memTokens) Load(context.Context) (Token, error) {
+	if m.tok == nil {
+		return Token{}, ErrNotConnected
+	}
+	return *m.tok, nil
+}
+
+func (m *memTokens) Save(_ context.Context, t Token) error {
+	m.tok = &t
+	return nil
+}
+
 func setupGoogle(t *testing.T, tokenExpiry time.Time) (*Google, *int) {
 	t.Helper()
 	refreshes := 0
@@ -51,8 +65,8 @@ func setupGoogle(t *testing.T, tokenExpiry time.Time) (*Google, *int) {
 	dir := t.TempDir()
 	secret := fmt.Sprintf(`{"installed":{"client_id":"cid","client_secret":"cs","token_uri":"%s/token"}}`, srv.URL)
 	os.WriteFile(filepath.Join(dir, "client.json"), []byte(secret), 0o600)
-	tokens := TokenFile{Path: filepath.Join(dir, "token.json")}
-	if err := tokens.Save(Token{AccessToken: "stale", RefreshToken: "rt-1", Expiry: tokenExpiry}); err != nil {
+	tokens := &memTokens{}
+	if err := tokens.Save(context.Background(), Token{AccessToken: "stale", RefreshToken: "rt-1", Expiry: tokenExpiry}); err != nil {
 		t.Fatal(err)
 	}
 	return &Google{SecretPath: filepath.Join(dir, "client.json"), Tokens: tokens, HTTP: srv.Client(), APIBase: srv.URL}, &refreshes
@@ -80,12 +94,9 @@ func TestGoogleRefreshesAndParsesEvents(t *testing.T) {
 		t.Fatalf("all-day event = %+v", events[1])
 	}
 
-	saved, _ := g.Tokens.Load()
+	saved, _ := g.Tokens.Load(context.Background())
 	if saved.AccessToken != "fresh" || saved.RefreshToken != "rt-1" {
 		t.Fatalf("refreshed token not persisted: %+v", saved)
-	}
-	if fi, _ := os.Stat(g.Tokens.Path); fi.Mode().Perm() != 0o600 {
-		t.Fatalf("token perms = %v", fi.Mode().Perm())
 	}
 }
 
@@ -101,7 +112,7 @@ func TestGoogleRetriesAfterUnauthorized(t *testing.T) {
 
 func TestGoogleStatuses(t *testing.T) {
 	dir := t.TempDir()
-	g := &Google{SecretPath: filepath.Join(dir, "missing.json"), Tokens: TokenFile{Path: filepath.Join(dir, "t.json")}}
+	g := &Google{SecretPath: filepath.Join(dir, "missing.json"), Tokens: &memTokens{}}
 	if _, err := g.Events(context.Background(), "primary", time.Now(), time.Now()); !errors.Is(err, ErrNotConfigured) {
 		t.Fatalf("err = %v, want ErrNotConfigured", err)
 	}
@@ -187,8 +198,8 @@ func writeGoogle(t *testing.T, scope string, h http.HandlerFunc) *Google {
 	t.Cleanup(srv.Close)
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "client.json"), []byte(`{"installed":{"client_id":"a","client_secret":"b"}}`), 0o600)
-	tokens := TokenFile{Path: filepath.Join(dir, "token.json")}
-	tokens.Save(Token{AccessToken: "fresh", RefreshToken: "rt", Scope: scope, Expiry: time.Now().Add(time.Hour)})
+	tokens := &memTokens{}
+	tokens.Save(context.Background(), Token{AccessToken: "fresh", RefreshToken: "rt", Scope: scope, Expiry: time.Now().Add(time.Hour)})
 	return &Google{SecretPath: filepath.Join(dir, "client.json"), Tokens: tokens, HTTP: srv.Client(), APIBase: srv.URL}
 }
 
@@ -261,10 +272,10 @@ func TestGoogleWriteErrors(t *testing.T) {
 	if _, err := g.CreateEvent(context.Background(), "primary", EventWrite{Title: "a", Start: time.Now(), End: time.Now().Add(time.Hour)}); !errors.Is(err, ErrNeedsWriteScope) {
 		t.Fatalf("readonly token err = %v", err)
 	}
-	if g.CanWrite() {
+	if g.CanWrite(context.Background()) {
 		t.Fatal("readonly scope must not be writable")
 	}
-	if !writeGoogle(t, "openid "+Scope, nil).CanWrite() {
+	if !writeGoogle(t, "openid "+Scope, nil).CanWrite(context.Background()) {
 		t.Fatal("write scope should be writable")
 	}
 }
@@ -299,7 +310,7 @@ type fakeWriter struct {
 	err     error
 }
 
-func (f *fakeWriter) CanWrite() bool { return true }
+func (f *fakeWriter) CanWrite(context.Context) bool { return true }
 func (f *fakeWriter) CreateEvent(_ context.Context, _ string, w EventWrite) (Event, error) {
 	f.created = append(f.created, w)
 	return Event{ID: "new", Title: w.Title, Start: w.Start, End: w.End}, f.err

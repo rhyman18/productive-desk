@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/internal/apps"
+	"app/internal/calendar"
 	"app/internal/pomodoro"
 	"app/internal/projects"
 	"app/internal/scratch"
@@ -94,6 +95,16 @@ func classify(err error) Error {
 		return Error{http.StatusConflict, "adb server belum jalan, klik Start di tab Android"}
 	case errors.As(err, new(system.ConnectError)):
 		return Error{http.StatusBadGateway, err.Error()}
+	case errors.Is(err, calendar.ErrInvalidInput):
+		return Error{http.StatusBadRequest, err.Error()}
+	case errors.Is(err, calendar.ErrNeedsWriteScope):
+		return Error{http.StatusForbidden, "izin tulis Google Calendar belum ada, jalankan make auth di ~/Work/desk"}
+	case errors.Is(err, calendar.ErrForbidden):
+		return Error{http.StatusForbidden, "Google menolak mengubah event ini"}
+	case errors.Is(err, calendar.ErrEventNotFound):
+		return Error{http.StatusNotFound, "event tidak ditemukan"}
+	case errors.Is(err, calendar.ErrNotConnected), errors.Is(err, calendar.ErrNotConfigured):
+		return Error{http.StatusConflict, "Google Calendar belum terhubung"}
 	default:
 		return Error{http.StatusInternalServerError, "internal error"}
 	}

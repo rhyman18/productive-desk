@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/config"
 
 	"app/internal/apps"
+	"app/internal/calendar"
 	deskconfig "app/internal/config"
 	"app/internal/dashboard"
 	"app/internal/execx"
@@ -36,6 +37,8 @@ type Services struct {
 	Today     *today.Service
 	Scratch   *scratch.Service
 	SSH       *ssh.Service
+	Google    *calendar.Google
+	Calendar  *calendar.Service
 	hooks     *hookQueue
 	Bluetooth *system.Bluetooth
 	Network   *system.Network
@@ -59,6 +62,8 @@ func New(env *config.Env, app *laravel.App) Services {
 	s.Today = today.New(filepath.Join(s.Dir, "done-history.md"), s.Apps, log, time.Now)
 	s.Scratch = scratch.New()
 	s.SSH = ssh.New(ssh.DBStore{}, s.Mac, log)
+	s.Google = &calendar.Google{SecretPath: filepath.Join(s.Dir, "google-client.json"), Tokens: calendar.DBStore{}}
+	s.Calendar = calendar.NewService(s.Google, s.Google, s.Cfg.CalendarID, s.Cfg.HolidayCalendar, 5*time.Minute, time.Now, log)
 	s.Projects = projects.New(s.Cfg.ProjectsRoot, s.Cfg.ProjectsLimit, s.Cfg.HiddenProjects, s.Apps)
 	s.Bluetooth = system.NewBluetooth(s.Mac.Run, filepath.Join(s.Dir, "bt-battery.json"), log)
 	s.Network = system.NewNetwork(s.Mac.Run, log)
