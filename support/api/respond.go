@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/internal/apps"
+	"app/internal/projects"
 )
 
 type Error struct {
@@ -58,8 +59,10 @@ func Fail(r *web.Request, err error) *web.Response {
 
 func classify(err error) Error {
 	switch {
-	case errors.Is(err, apps.ErrNotFound):
+	case errors.Is(err, apps.ErrNotFound), errors.Is(err, projects.ErrNotFound):
 		return Error{http.StatusNotFound, "not found"}
+	case errors.Is(err, projects.ErrInvalid):
+		return Error{http.StatusBadRequest, "invalid request"}
 	default:
 		return Error{http.StatusInternalServerError, "internal error"}
 	}

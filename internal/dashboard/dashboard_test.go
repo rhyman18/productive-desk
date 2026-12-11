@@ -3,25 +3,32 @@ package dashboard
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
 
 	"app/internal/apps"
+	"app/internal/projects"
 	"app/internal/system"
 )
 
 type broken struct{}
 
-func (broken) Apps(context.Context) []apps.App  { return []apps.App{} }
-func (broken) Folders() []apps.Folder           { return []apps.Folder{} }
-func (broken) Snapshot() []system.ServiceStatus { return []system.ServiceStatus{} }
+var errDown = errors.New("disk unavailable")
+
+func (broken) Apps(context.Context) []apps.App     { return []apps.App{} }
+func (broken) Folders() []apps.Folder              { return []apps.Folder{} }
+func (broken) Recent() ([]projects.Project, error) { return nil, errDown }
+func (broken) Snapshot() []system.ServiceStatus    { return []system.ServiceStatus{} }
 
 func newService(log *slog.Logger, b broken) *Service {
 	return &Service{
 		Apps:      b,
+		Projects:  b,
 		Ports:     b,
 		Bluetooth: system.NewBluetooth(nil, "", log),
 		Network:   system.NewNetwork(nil, log),
@@ -31,8 +38,11 @@ func newService(log *slog.Logger, b broken) *Service {
 	}
 }
 
-func TestStateKeys(t *testing.T) {
+func TestStateDegradesFailingSourcesToWarnings(t *testing.T) {
 	st := newService(slog.New(slog.NewTextHandler(io.Discard, nil)), broken{}).State(context.Background())
+	if !reflect.DeepEqual(st.Warnings, []string{"projects"}) {
+		t.Fatalf("warnings = %q", st.Warnings)
+	}
 
 	raw, err := json.Marshal(st)
 	if err != nil {
@@ -48,8 +58,11 @@ func TestStateKeys(t *testing.T) {
 	}
 	slices.Sort(keys)
 	// NOTE: the page reads these exact keys; changing the set breaks public/assets/app.js.
-	want := []string{"adb", "apps", "bluetooth", "folders", "network", "now", "services"}
+	want := []string{"adb", "apps", "bluetooth", "folders", "network", "now", "projects", "services", "warnings"}
 	if !slices.Equal(keys, want) {
 		t.Fatalf("keys = %q, want %q", keys, want)
+	}
+	if string(body["projects"]) != "[]" {
+		t.Fatalf("fallback: projects=%s", body["projects"])
 	}
 }

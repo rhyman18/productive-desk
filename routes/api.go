@@ -6,6 +6,7 @@ import (
 
 	"app/handlers/applaunches"
 	"app/handlers/folderlaunches"
+	"app/handlers/projectlaunches"
 	"app/handlers/state"
 )
 
@@ -13,4 +14,5 @@ func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/state", state.Show)
 	route.Post("/open/app/{id}", applaunches.Store)
 	route.Post("/open/folder/{id}", folderlaunches.Store)
+	route.Post("/open/project/{name}", projectlaunches.Store)
 }

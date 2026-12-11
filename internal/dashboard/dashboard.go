@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"app/internal/apps"
+	"app/internal/projects"
 	"app/internal/system"
 )
 
@@ -13,6 +14,7 @@ type State struct {
 	Now       time.Time                `json:"now"`
 	Apps      []apps.App               `json:"apps"`
 	Folders   []apps.Folder            `json:"folders"`
+	Projects  []projects.Project       `json:"projects"`
 	Bluetooth system.BluetoothSnapshot `json:"bluetooth"`
 	Network   system.NetworkStatus     `json:"network"`
 	ADB       system.ADBSnapshot       `json:"adb"`
@@ -25,6 +27,9 @@ type Service struct {
 		Apps(ctx context.Context) []apps.App
 		Folders() []apps.Folder
 	}
+	Projects interface {
+		Recent() ([]projects.Project, error)
+	}
 	Bluetooth interface {
 		Snapshot() system.BluetoothSnapshot
 	}
@@ -35,14 +40,24 @@ type Service struct {
 	Now     func() time.Time
 }
 
+// NOTE: a failing file-backed source degrades to an empty card plus a warning instead of failing
+// the whole poll, so one unreadable file never blanks the dashboard.
 func (s *Service) State(ctx context.Context) State {
-	return State{
+	st := State{
 		Now:       s.Now(),
 		Apps:      s.Apps.Apps(ctx),
 		Folders:   s.Apps.Folders(),
+		Projects:  []projects.Project{},
 		Bluetooth: s.Bluetooth.Snapshot(),
 		Network:   s.Network.Snapshot(),
 		ADB:       s.ADB.Snapshot(),
 		Services:  s.Ports.Snapshot(),
 	}
+	if p, err := s.Projects.Recent(); err != nil {
+		s.Log.Warn("projects unavailable", "err", err)
+		st.Warnings = append(st.Warnings, "projects")
+	} else {
+		st.Projects = p
+	}
+	return st
 }

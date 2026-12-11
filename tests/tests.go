@@ -1,7 +1,10 @@
 package tests
 
 import (
+	"encoding/json"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -9,6 +12,7 @@ import (
 	"go.laravel.com/webtest"
 
 	"app/bootstrap"
+	deskconfig "app/internal/config"
 	"app/services"
 )
 
@@ -16,13 +20,31 @@ import (
 const Host = "127.0.0.1:7777"
 
 func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
+	return NewDesk(t, nil, with...)
+}
+
+// NewDesk is New with a config.json written first, starting from the defaults and edited by
+// configure, the way a user configures deskd.
+func NewDesk(t testing.TB, configure func(*deskconfig.Config), with ...laraveltest.Option) *laraveltest.Client {
+	dir := t.TempDir()
+	if configure != nil {
+		cfg := deskconfig.Default()
+		configure(&cfg)
+		data, err := json.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "config.json"), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	with = append([]laraveltest.Option{
 		laraveltest.Env(map[string]string{
 			"APP_ENV":              "testing",
 			"APP_DEBUG":            "true",
 			"BROADCAST_CONNECTION": "discard",
 			"CACHE_STORE":          "memory",
-			"DESK_HOME":            t.TempDir(),
+			"DESK_HOME":            dir,
 			"FEATURE_STORE":        "memory",
 			"MAIL_MAILER":          "log",
 			"OTEL_SDK_DISABLED":    "true",
