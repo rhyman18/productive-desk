@@ -1,0 +1,62 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"go.laravel.com/web"
+)
+
+type Error struct {
+	Status int
+	Msg    string
+}
+
+func (e Error) Error() string { return e.Msg }
+
+func BadRequest(msg string) error { return Error{http.StatusBadRequest, msg} }
+
+// NOTE: encoding/json v1 on purpose: web.JSON uses json/v2, whose omitempty and nil-slice
+// output differ, and the dashboard JS reads these payloads as v1 produced them.
+func JSON(v any, status int) *web.Response {
+	body, err := json.Marshal(v)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return &web.Response{
+		Status: status,
+		Header: http.Header{"Content-Type": {"application/json"}},
+		Body:   append(body, '\n'),
+	}
+}
+
+func OK(v any) *web.Response { return JSON(v, http.StatusOK) }
+
+func Decode(r *web.Request, v any) error {
+	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 16<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return BadRequest("invalid JSON body")
+	}
+	return nil
+}
+
+func Fail(r *web.Request, err error) *web.Response {
+	var ae Error
+	if !errors.As(err, &ae) {
+		ae = classify(err)
+	}
+	if ae.Status == http.StatusInternalServerError {
+		slog.ErrorContext(r, "request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+	}
+	return JSON(map[string]string{"error": ae.Msg}, ae.Status)
+}
+
+func classify(err error) Error {
+	switch {
+	default:
+		return Error{http.StatusInternalServerError, "internal error"}
+	}
+}

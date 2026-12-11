@@ -12,7 +12,7 @@ import (
 	"regexp"
 	"strings"
 
-	"desk/internal/fsx"
+	"app/internal/fsx"
 )
 
 type App struct {
@@ -37,7 +37,6 @@ type Service struct {
 }
 
 type Config struct {
-	Port             int       `json:"port"`
 	ProjectsRoot     string    `json:"projectsRoot"`
 	ProjectsLimit    int       `json:"projectsLimit"`
 	HiddenProjects   []string  `json:"hiddenProjects"`
@@ -73,7 +72,6 @@ func Dir() (string, error) {
 
 func Default() Config {
 	return Config{
-		Port:             7777,
 		ProjectsRoot:     "~/Work/Codebase",
 		ProjectsLimit:    5,
 		HiddenProjects:   []string{"aptacomv2"},
@@ -178,9 +176,6 @@ func expandHome(p, home string) string {
 }
 
 func (c Config) Validate() error {
-	if c.Port < 1024 || c.Port > 65535 {
-		return fmt.Errorf("port must be between 1024 and 65535")
-	}
 	if c.ProjectsLimit < 1 || c.ProjectsLimit > 20 {
 		return fmt.Errorf("projectsLimit must be between 1 and 20")
 	}

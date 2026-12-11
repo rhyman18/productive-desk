@@ -5,7 +5,7 @@ import (
 	"os"
 	"strings"
 
-	"desk/internal/execx"
+	"app/internal/execx"
 )
 
 type Mac struct {
