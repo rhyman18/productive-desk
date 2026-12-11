@@ -23,6 +23,11 @@ func (Headers) Handle(r *web.Request, next web.Next) *web.Response {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("X-Frame-Options", "DENY")
+	// NOTE: assets in public/ carry their install time as Last-Modified, so without this the
+	// WebView may keep old JS after `make install` and pair it with the new page.
+	if h.Get("Cache-Control") == "" {
+		h.Set("Cache-Control", "no-cache")
+	}
 	return res
 }
 

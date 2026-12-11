@@ -21,7 +21,8 @@ func TestIndexInjectsTokenAndSetsCSP(t *testing.T) {
 
 	tests.Do(client, "GET", "/assets/styles.css", "", nil).
 		AssertOK().
-		AssertHeaderContains("Content-Security-Policy", "default-src 'none'")
+		AssertHeaderContains("Content-Security-Policy", "default-src 'none'").
+		AssertHeader("Cache-Control", "no-cache")
 }
 
 func TestGuards(t *testing.T) {
