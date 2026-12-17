@@ -42,7 +42,7 @@
         <div class="tpanel" id="toolpanel"></div>
         <div class="tool-foot" id="toolfoot">
           <button class="tool-add" id="tooladd" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span id="tooladdtext">Connect device</span></button>
-          <button class="tool-add" id="apkinstall" hidden><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Install APK</button>
+          <button class="tool-add" id="apkinstall" aria-haspopup="dialog" hidden><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Install APK</button>
         </div>
       </section>
 
@@ -116,6 +116,15 @@
       <label>Port<input id="adbport" type="number" required min="1" max="65535" value="5555"></label>
       <p class="cerr" role="alert" hidden></p>
       <div class="cacts"><button type="button" class="ccancel">Cancel</button><button type="submit">Connect</button></div>
+    </form>
+  </dialog>
+  <dialog class="plate cdlg" id="apkdlg" closedby="any" aria-labelledby="apkdlgtitle">
+    <h2 id="apkdlgtitle">Install APK</h2>
+    <form class="cform" id="apkform">
+      <label>IP<input id="apkip" maxlength="45" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Kosong = isi di Terminal" autofocus></label>
+      <label>Port<input id="apkport" type="number" required min="1" max="65535" value="5555"></label>
+      <p class="cerr" role="alert" hidden></p>
+      <div class="cacts"><button type="button" class="ccancel">Cancel</button><button type="submit">Install</button></div>
     </form>
   </dialog>
   <dialog class="plate cdlg" id="sshdlg" closedby="any" aria-labelledby="sshdlgtitle">

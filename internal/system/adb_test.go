@@ -192,7 +192,7 @@ func TestActionsNeedRunningServer(t *testing.T) {
 func TestInstallAPKOpensScriptInItsFolder(t *testing.T) {
 	run := &recordRunner{}
 	a := NewADB(run, "/sdk/adb", "/nonexistent/scrcpy", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err := a.InstallAPK(context.Background()); err != ErrNoInstallScript || len(run.calls) != 0 {
+	if err := a.InstallAPK(context.Background(), "", 0); err != ErrNoInstallScript || len(run.calls) != 0 {
 		t.Fatalf("unset script err = %v, calls = %q", err, run.calls)
 	}
 	dir := filepath.Join(t.TempDir(), "Shell IPTV")
@@ -208,15 +208,29 @@ func TestInstallAPKOpensScriptInItsFolder(t *testing.T) {
 	if !a.Snapshot().CanInstall {
 		t.Fatal("snapshot should report canInstall")
 	}
-	if err := a.InstallAPK(context.Background()); err != nil {
-		t.Fatal(err)
+	if err := a.InstallAPK(context.Background(), "10.0.0.5; rm -rf ~", 5555); err != ErrInvalidAddress || len(run.calls) != 0 {
+		t.Fatalf("bad ip err = %v, calls = %q", err, run.calls)
 	}
-	if len(run.calls) != 1 || strings.Join(run.calls[0][:3], " ") != "open -a Terminal" {
-		t.Fatalf("calls = %q", run.calls)
-	}
-	t.Cleanup(func() { os.Remove(run.calls[0][3]) })
-	data, _ := os.ReadFile(run.calls[0][3])
-	if want := "cd '" + dir + "' || exit 1\nexec '" + script + "'\n"; !strings.HasSuffix(string(data), want) {
-		t.Fatalf("script = %q", data)
+	for i, tc := range []struct {
+		ip   string
+		port int
+		args string
+	}{
+		{"", 5555, ""},
+		{"10.0.0.5", 0, " '10.0.0.5:5555'"},
+		{"10.0.0.5", 5556, " '10.0.0.5:5556'"},
+	} {
+		if err := a.InstallAPK(context.Background(), tc.ip, tc.port); err != nil {
+			t.Fatal(err)
+		}
+		if len(run.calls) != i+1 || strings.Join(run.calls[i][:3], " ") != "open -a Terminal" {
+			t.Fatalf("calls = %q", run.calls)
+		}
+		command := run.calls[i][3]
+		t.Cleanup(func() { os.Remove(command) })
+		data, _ := os.ReadFile(command)
+		if want := "cd '" + dir + "' || exit 1\nexec '" + script + "'" + tc.args + "\n"; !strings.HasSuffix(string(data), want) {
+			t.Fatalf("script = %q, want suffix %q", data, want)
+		}
 	}
 }

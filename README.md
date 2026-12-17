@@ -118,7 +118,7 @@ Kalau daftar berubah dari tab lain di antara dua klik, dashboard menolak perubah
 | `calendarId` | Default `primary` |
 | `holidayCalendarId` | Default `id.indonesian#holiday@group.v.calendar.google.com`; kosongkan untuk mematikan hari libur |
 | `adbPath`, `scrcpyPath` | adb dari Android SDK (sama dengan Android Studio) dan scrcpy untuk tombol Mirror; tombol Logcat membuka Android Studio (Logcat); tombol + untuk `adb connect` (port default 5555). deskd tidak menyalakan adb server sendiri karena macOS memblokir akses jaringan lokal server yang dijalankan launchd; pakai tombol Start (Terminal) atau Android Studio |
-| `apkInstallScript` | Script untuk tombol Install APK di tab Android (kosong = tombol disembunyikan); dijalankan di Terminal dari foldernya sendiri |
+| `apkInstallScript` | Script untuk tombol Install APK di tab Android (kosong = tombol disembunyikan); dijalankan di Terminal dari foldernya sendiri. Dialognya meminta IP dan port (default 5555) lalu diteruskan ke script sebagai argumen `ip:port`; IP dikosongkan = script menanyakannya sendiri di Terminal (bisa beberapa IP atau `ip:port`; port di dialog tidak dipakai) |
 | `services` | Port service lokal yang selalu ditampilkan di tab Services, juga saat mati (default MySQL 3306, PostgreSQL 5432, Redis 6379) |
 | `dockerSocket` | Socket Docker Engine; container yang jalan otomatis muncul di tab Services (default `/var/run/docker.sock`, OrbStack dan Docker Desktop) |
 

@@ -111,20 +111,22 @@ for (const b of $('tooltabs').children) {
     renderTools();
   });
 }
-$('tooladd').addEventListener('click', () => {
-  const dlg = $(toolDialogs[toolTab]);
+function openDialog(id) {
+  const dlg = $(id);
   dlg.querySelector('.cerr').hidden = true;
   dlg.showModal();
-});
+}
+$('tooladd').addEventListener('click', () => openDialog(toolDialogs[toolTab]));
 for (const b of document.querySelectorAll('.ccancel')) b.addEventListener('click', () => b.closest('dialog').close());
-$('apkinstall').addEventListener('click', () => notify('/api/adb/install', 'Membuka installer APK di Terminal'));
+$('apkinstall').addEventListener('click', () => openDialog('apkdlg'));
 
 async function submitDialog(form, path, body, onDone) {
   const err = form.querySelector('.cerr');
   const btn = form.querySelector('[type="submit"]');
+  const label = btn.textContent;
   err.hidden = true;
   btn.disabled = true;
-  btn.textContent = 'Connecting…';
+  btn.textContent = `${label}ing…`;
   try {
     const r = await api(path, { method: 'POST', body });
     form.closest('dialog').close();
@@ -135,9 +137,18 @@ async function submitDialog(form, path, body, onDone) {
     err.hidden = false;
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Connect';
+    btn.textContent = label;
   }
 }
+$('apkform').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const ip = $('apkip').value.trim();
+  const port = Number($('apkport').value) || 5555;
+  submitDialog(e.currentTarget, '/api/adb/install', { ip, port }, () => {
+    toast(ip ? `Membuka installer APK: ${ip}:${port}` : 'Membuka installer APK di Terminal');
+    $('apkip').value = '';
+  });
+});
 $('adbform').addEventListener('submit', (e) => {
   e.preventDefault();
   const ip = $('adbip').value.trim();

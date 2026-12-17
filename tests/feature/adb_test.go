@@ -26,7 +26,7 @@ func TestADBActionsValidateBeforeRunningAnything(t *testing.T) {
 	tests.Do(client, "POST", "/api/adb/connect", `{"ip":"not-an-ip","port":5555}`, sameOrigin).AssertBadRequest().AssertExactJSON(map[string]string{"error": "IP atau port tidak valid"})
 	tests.Do(client, "POST", "/api/adb/connect", `{"ip":"10.0.0.5","port":70000}`, sameOrigin).AssertBadRequest()
 	tests.Do(client, "POST", "/api/adb/connect", `{"ip":"10.0.0.5","port":5555,"x":1}`, sameOrigin).AssertBadRequest().AssertExactJSON(map[string]string{"error": "invalid JSON body"})
-	tests.Do(client, "POST", "/api/adb/install", "", sameOrigin).AssertNotFound().AssertSee("apkInstallScript")
+	tests.Do(client, "POST", "/api/adb/install", `{"ip":"10.0.0.5","port":5555}`, sameOrigin).AssertNotFound().AssertSee("apkInstallScript")
 	tests.Do(client, "POST", "/api/adb/start", "", map[string]string{"Sec-Fetch-Site": "cross-site"}).AssertForbidden()
 
 	if got := mac.All(); len(got) != 0 {
@@ -45,7 +45,12 @@ func TestADBActionsRunThroughTheFakeMac(t *testing.T) {
 	client := tests.NewDesk(t, func(c *deskconfig.Config) { c.ApkInstallScript = script })
 	mac := tests.FakeMac(client)
 
-	tests.Do(client, "POST", "/api/adb/install", "", sameOrigin).AssertNoContent()
+	tests.Do(client, "POST", "/api/adb/install", `{"ip":"not-an-ip","port":5555}`, sameOrigin).AssertBadRequest().AssertExactJSON(map[string]string{"error": "IP atau port tidak valid"})
+	tests.Do(client, "POST", "/api/adb/install", `{"ip":"10.0.0.5","port":70000}`, sameOrigin).AssertBadRequest()
+	if got := mac.All(); len(got) != 0 {
+		t.Fatalf("ran %q", got)
+	}
+	tests.Do(client, "POST", "/api/adb/install", `{"ip":"","port":5555}`, sameOrigin).AssertNoContent()
 	if got := mac.Calls("open"); len(got) != 1 || !strings.HasPrefix(got[0], "-a Terminal ") {
 		t.Fatalf("open calls = %q", got)
 	}
