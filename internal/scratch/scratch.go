@@ -1,15 +1,17 @@
 package scratch
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
-	"os"
 	"strconv"
 	"sync"
 
-	"desk/internal/fsx"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"app/models"
 )
 
 const MaxBytes = 8 << 10
@@ -25,54 +27,56 @@ type Note struct {
 }
 
 type Service struct {
-	path string
-	log  *slog.Logger
-	mu   sync.Mutex
+	mu sync.Mutex
 }
 
-func New(path string, log *slog.Logger) *Service {
-	return &Service{path: path, log: log}
+func New() *Service { return &Service{} }
+
+func (s *Service) Read(ctx context.Context) (Note, error) {
+	row, err := model.Query[models.Note]().First(ctx)
+	if db.IsNotFound(err) {
+		return Note{}, nil
+	}
+	if err != nil {
+		return Note{}, fmt.Errorf("load scratchpad: %w", err)
+	}
+	return view(row), nil
 }
 
-func (s *Service) Read() (Note, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.read()
-}
-
-// NOTE: the version is the file's mtime, so a save based on an older read is rejected instead of
-// overwriting edits made in another editor in the meantime.
-func (s *Service) Write(text, version string) (Note, error) {
+// NOTE: a save must name the version it was based on, so a second dashboard (Plash and a browser
+// tab) cannot silently overwrite what the first one saved in the meantime.
+func (s *Service) Write(ctx context.Context, text, version string) (Note, error) {
 	if len(text) > MaxBytes {
 		return Note{}, ErrTooLong
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	cur, err := s.read()
-	if err != nil {
-		return Note{}, err
-	}
-	if cur.Version != version {
-		return Note{}, ErrConflict
-	}
-	if err := fsx.WriteAtomic(s.path, []byte(text), 0o600); err != nil {
-		return Note{}, err
-	}
-	s.log.Debug("scratchpad saved", "bytes", len(text))
-	return s.read()
+	return db.TransactionValue(ctx, func(ctx context.Context) (Note, error) {
+		row, err := model.Query[models.Note]().First(ctx)
+		switch {
+		case db.IsNotFound(err):
+			if version != "" {
+				return Note{}, ErrConflict
+			}
+			row = models.Note{Text: text, Version: 1}
+			if err := model.Create(ctx, &row); err != nil {
+				return Note{}, fmt.Errorf("save scratchpad: %w", err)
+			}
+		case err != nil:
+			return Note{}, fmt.Errorf("load scratchpad: %w", err)
+		default:
+			if version != strconv.FormatInt(row.Version, 10) {
+				return Note{}, ErrConflict
+			}
+			if err := model.Update(ctx, &row, db.Values{"text": text, "version": row.Version + 1}); err != nil {
+				return Note{}, fmt.Errorf("save scratchpad: %w", err)
+			}
+		}
+		slog.DebugContext(ctx, "scratchpad saved", "bytes", len(text))
+		return view(row), nil
+	})
 }
 
-func (s *Service) read() (Note, error) {
-	data, err := os.ReadFile(s.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return Note{}, nil
-	}
-	if err != nil {
-		return Note{}, fmt.Errorf("read scratchpad: %w", err)
-	}
-	fi, err := os.Stat(s.path)
-	if err != nil {
-		return Note{}, fmt.Errorf("stat scratchpad: %w", err)
-	}
-	return Note{Text: string(data), Version: strconv.FormatInt(fi.ModTime().UnixNano(), 10)}, nil
+func view(row models.Note) Note {
+	return Note{Text: row.Text, Version: strconv.FormatInt(row.Version, 10)}
 }

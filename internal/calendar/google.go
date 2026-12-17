@@ -20,7 +20,10 @@ import (
 	"sync"
 	"time"
 
-	"desk/internal/fsx"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"app/models"
 )
 
 const (
@@ -32,7 +35,7 @@ const (
 var (
 	ErrNotConfigured   = errors.New("google oauth client not configured")
 	ErrNotConnected    = errors.New("google calendar not connected")
-	ErrNeedsWriteScope = errors.New("google token has no write permission, run `deskd auth`")
+	ErrNeedsWriteScope = errors.New("google token has no write permission, run `make auth` in ~/Work/desk")
 	ErrForbidden       = errors.New("google refused to change this event")
 	ErrEventNotFound   = errors.New("event not found")
 )
@@ -82,28 +85,40 @@ type Token struct {
 	Expiry       time.Time `json:"expiry"`
 }
 
-type TokenFile struct {
-	Path string
+// TokenStore keeps the OAuth token; Load returns ErrNotConnected when there is none.
+type TokenStore interface {
+	Load(ctx context.Context) (Token, error)
+	Save(ctx context.Context, t Token) error
 }
 
-func (f TokenFile) Load() (Token, error) {
-	data, err := os.ReadFile(f.Path)
-	if err != nil {
-		return Token{}, err
+type DBStore struct{}
+
+const tokenID = 1
+
+func (DBStore) Load(ctx context.Context) (Token, error) {
+	row, err := model.Find[models.GoogleToken](ctx, tokenID)
+	if db.IsNotFound(err) {
+		return Token{}, ErrNotConnected
 	}
-	var t Token
-	if err := json.Unmarshal(data, &t); err != nil {
-		return Token{}, fmt.Errorf("parse token: %w", err)
+	if err != nil {
+		return Token{}, fmt.Errorf("load google token: %w", err)
+	}
+	t := Token{AccessToken: row.AccessToken, RefreshToken: row.RefreshToken, TokenType: row.TokenType, Scope: row.Scope}
+	if row.Expiry != nil {
+		t.Expiry = *row.Expiry
 	}
 	return t, nil
 }
 
-func (f TokenFile) Save(t Token) error {
-	data, err := json.Marshal(t)
-	if err != nil {
-		return fmt.Errorf("encode token: %w", err)
+func (DBStore) Save(ctx context.Context, t Token) error {
+	row := models.GoogleToken{ID: tokenID, AccessToken: t.AccessToken, RefreshToken: t.RefreshToken, TokenType: t.TokenType, Scope: t.Scope}
+	if !t.Expiry.IsZero() {
+		row.Expiry = &t.Expiry
 	}
-	return fsx.WriteAtomic(f.Path, data, 0o600)
+	if _, err := model.Upsert(ctx, []models.GoogleToken{row}, []string{"id"}); err != nil {
+		return fmt.Errorf("save google token: %w", err)
+	}
+	return nil
 }
 
 type Event struct {
@@ -119,13 +134,12 @@ type Event struct {
 
 type Google struct {
 	SecretPath string
-	Tokens     TokenFile
+	Tokens     TokenStore
 	HTTP       *http.Client
 	APIBase    string
 	Now        func() time.Time
 
-	mu  sync.Mutex
-	tok *Token
+	mu sync.Mutex
 }
 
 func (g *Google) Events(ctx context.Context, calendarID string, from, to time.Time) ([]Event, error) {
@@ -235,17 +249,12 @@ func (g *Google) writeEvent(ctx context.Context, method, calendarID, eventID str
 	return ev, nil
 }
 
-func (g *Google) CanWrite() bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.tok == nil {
-		t, err := g.Tokens.Load()
-		if err != nil {
-			return false
-		}
-		g.tok = &t
+func (g *Google) CanWrite(ctx context.Context) bool {
+	tok, err := g.Tokens.Load(ctx)
+	if err != nil {
+		return false
 	}
-	for _, s := range strings.Fields(g.tok.Scope) {
+	for _, s := range strings.Fields(tok.Scope) {
 		if s == Scope || s == "https://www.googleapis.com/auth/calendar" {
 			return true
 		}
@@ -277,7 +286,7 @@ func (g *Google) do(ctx context.Context, method, u string, payload any) ([]byte,
 		}
 	}
 	for attempt := 0; attempt < 2; attempt++ {
-		access, err := g.accessToken(ctx)
+		access, err := g.accessToken(ctx, attempt > 0)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -303,7 +312,6 @@ func (g *Google) do(ctx context.Context, method, u string, payload any) ([]byte,
 			return nil, 0, fmt.Errorf("read response: %w", err)
 		}
 		if resp.StatusCode == http.StatusUnauthorized && attempt == 0 {
-			g.expireAccessToken()
 			continue
 		}
 		return body, resp.StatusCode, nil
@@ -381,28 +389,23 @@ func (it apiEvent) toEvent() (Event, bool) {
 	}, true
 }
 
-func (g *Google) accessToken(ctx context.Context) (string, error) {
+// NOTE: the token is read from Tokens on every call and never kept, so a `make auth` run in another
+// process takes effect at once.
+func (g *Google) accessToken(ctx context.Context, forceRefresh bool) (string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
 	if _, err := os.Stat(g.SecretPath); errors.Is(err, fs.ErrNotExist) {
 		return "", ErrNotConfigured
 	}
-	if g.tok == nil {
-		t, err := g.Tokens.Load()
-		if errors.Is(err, fs.ErrNotExist) {
-			return "", ErrNotConnected
-		}
-		if err != nil {
-			return "", err
-		}
-		g.tok = &t
+	tok, err := g.Tokens.Load(ctx)
+	if err != nil {
+		return "", err
 	}
-	if g.tok.AccessToken != "" && g.now().Add(time.Minute).Before(g.tok.Expiry) {
-		return g.tok.AccessToken, nil
+	if !forceRefresh && tok.AccessToken != "" && g.now().Add(time.Minute).Before(tok.Expiry) {
+		return tok.AccessToken, nil
 	}
-	if g.tok.RefreshToken == "" {
-		g.tok = nil
+	if tok.RefreshToken == "" {
 		return "", ErrNotConnected
 	}
 
@@ -413,34 +416,26 @@ func (g *Google) accessToken(ctx context.Context) (string, error) {
 	fresh, err := requestToken(ctx, g.client(), secret.TokenURI, url.Values{
 		"client_id":     {secret.ClientID},
 		"client_secret": {secret.ClientSecret},
-		"refresh_token": {g.tok.RefreshToken},
+		"refresh_token": {tok.RefreshToken},
 		"grant_type":    {"refresh_token"},
 	}, g.now())
 	if err != nil {
-		if errors.Is(err, ErrNotConnected) {
-			g.tok = nil
-		}
 		return "", err
 	}
 	if fresh.RefreshToken == "" {
-		fresh.RefreshToken = g.tok.RefreshToken
+		fresh.RefreshToken = tok.RefreshToken
 	}
 	if fresh.Scope == "" {
-		fresh.Scope = g.tok.Scope
+		fresh.Scope = tok.Scope
 	}
-	g.tok = &fresh
-	if err := g.Tokens.Save(fresh); err != nil {
+	// NOTE: `make auth` may have saved a new grant while Google answered; keep that one.
+	if cur, err := g.Tokens.Load(ctx); err == nil && (cur.RefreshToken != tok.RefreshToken || cur.Scope != tok.Scope) {
+		return cur.AccessToken, nil
+	}
+	if err := g.Tokens.Save(ctx, fresh); err != nil {
 		return "", fmt.Errorf("persist refreshed token: %w", err)
 	}
 	return fresh.AccessToken, nil
-}
-
-func (g *Google) expireAccessToken() {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.tok != nil {
-		g.tok.AccessToken = ""
-	}
 }
 
 func (g *Google) client() *http.Client {
@@ -484,7 +479,7 @@ func requestToken(ctx context.Context, hc *http.Client, tokenURI string, form ur
 	_ = json.Unmarshal(body, &r)
 	if resp.StatusCode != http.StatusOK {
 		if r.Error == "invalid_grant" {
-			return Token{}, fmt.Errorf("%w: refresh token expired or revoked, run `deskd auth`", ErrNotConnected)
+			return Token{}, fmt.Errorf("%w: refresh token expired or revoked, run `make auth` in ~/Work/desk", ErrNotConnected)
 		}
 		return Token{}, fmt.Errorf("token endpoint returned %d (%s)", resp.StatusCode, r.Error)
 	}
@@ -500,7 +495,7 @@ func requestToken(ctx context.Context, hc *http.Client, tokenURI string, form ur
 	}, nil
 }
 
-func Authorize(ctx context.Context, secret ClientSecret, tokens TokenFile, openURL func(string) error, out io.Writer) error {
+func Authorize(ctx context.Context, secret ClientSecret, tokens TokenStore, openURL func(string) error, out io.Writer) error {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return fmt.Errorf("listen for oauth callback: %w", err)
@@ -592,9 +587,9 @@ func Authorize(ctx context.Context, secret ClientSecret, tokens TokenFile, openU
 		return err
 	}
 	if tok.RefreshToken == "" {
-		return errors.New("google returned no refresh token; remove deskd at https://myaccount.google.com/permissions and run `deskd auth` again")
+		return errors.New("google returned no refresh token; remove deskd at https://myaccount.google.com/permissions and run `make auth` again")
 	}
-	return tokens.Save(tok)
+	return tokens.Save(ctx, tok)
 }
 
 func randomString(n int) (string, error) {

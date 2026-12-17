@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"desk/internal/execx"
+	"app/internal/execx"
 )
 
 const (
@@ -71,11 +71,7 @@ func (n *Network) Snapshot() NetworkStatus {
 	return n.snap
 }
 
-func (n *Network) Run(ctx context.Context, every time.Duration) {
-	poll(ctx, every, n.refresh)
-}
-
-func (n *Network) refresh(ctx context.Context) {
+func (n *Network) Refresh(ctx context.Context) {
 	st := n.Detect(ctx)
 	n.mu.Lock()
 	defer n.mu.Unlock()

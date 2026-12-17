@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"desk/internal/config"
+	"app/internal/config"
 )
 
 func TestParseListening(t *testing.T) {
@@ -75,14 +75,14 @@ func TestRefreshMergesContainers(t *testing.T) {
 
 	services := []config.Service{{Name: "MySQL", Port: 33060}, {Name: "Redis", Port: 6379}}
 	p := NewPorts(staticRunner("n*:6379\n"), services, sock, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	p.refresh(context.Background())
+	p.Refresh(context.Background())
 	want := `[{"name":"Redis","ports":[6379],"up":true},{"name":"db","ports":[33060],"up":true,"docker":true}]`
 	if b, _ := json.Marshal(p.Snapshot()); string(b) != want {
 		t.Fatalf("got %s", b)
 	}
 
 	srv.Close()
-	p.refresh(context.Background())
+	p.Refresh(context.Background())
 	want = `[{"name":"MySQL","ports":[33060],"up":false},{"name":"Redis","ports":[6379],"up":true}]`
 	if b, _ := json.Marshal(p.Snapshot()); string(b) != want {
 		t.Fatalf("docker down: got %s", b)

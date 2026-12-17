@@ -14,10 +14,32 @@
   <true/>
   <key>ProcessType</key>
   <string>Interactive</string>
+  <key>WorkingDirectory</key>
+  <string>@APP@</string>
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
     <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>APP_ENV</key>
+    <string>production</string>
+    <key>APP_DEBUG</key>
+    <string>false</string>
+    <key>APP_BASE_PATH</key>
+    <string>@APP@</string>
+    <key>APP_URL</key>
+    <string>http://127.0.0.1:7777</string>
+    <key>SERVER_HOST</key>
+    <string>127.0.0.1</string>
+    <key>SERVER_PORT</key>
+    <string>7777</string>
+    <key>DATABASE_URL</key>
+    <string>sqlite://@DB@</string>
+    <key>QUEUE_CONNECTION</key>
+    <string>sync</string>
+    <key>CACHE_STORE</key>
+    <string>memory</string>
+    <key>LOG_CHANNEL</key>
+    <string>stderr</string>
   </dict>
   <key>StandardOutPath</key>
   <string>@HOME@/Library/Logs/deskd.log</string>

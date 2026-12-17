@@ -29,7 +29,7 @@ func writeReport(t *testing.T, updated time.Time) string {
 func refreshWith(t *testing.T, batteryPath string) map[string]Device {
 	t.Helper()
 	b := NewBluetooth(staticRunner(profilerJSON), batteryPath, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	b.refresh(context.Background())
+	b.Refresh(context.Background())
 	byName := map[string]Device{}
 	for _, d := range b.Snapshot().Devices {
 		byName[d.Name] = d

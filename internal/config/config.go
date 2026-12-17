@@ -12,7 +12,7 @@ import (
 	"regexp"
 	"strings"
 
-	"desk/internal/fsx"
+	"app/internal/fsx"
 )
 
 type App struct {
@@ -37,12 +37,9 @@ type Service struct {
 }
 
 type Config struct {
-	Port             int       `json:"port"`
 	ProjectsRoot     string    `json:"projectsRoot"`
 	ProjectsLimit    int       `json:"projectsLimit"`
 	HiddenProjects   []string  `json:"hiddenProjects"`
-	TodayFile        string    `json:"todayFile"`
-	DoneFile         string    `json:"doneFile"`
 	EditorApp        string    `json:"editorApp"`
 	FocusOnShortcut  string    `json:"focusOnShortcut"`
 	FocusOffShortcut string    `json:"focusOffShortcut"`
@@ -55,7 +52,6 @@ type Config struct {
 	ApkInstallScript string    `json:"apkInstallScript"`
 	Services         []Service `json:"services"`
 	DockerSocket     string    `json:"dockerSocket"`
-	ScratchFile      string    `json:"scratchFile"`
 }
 
 var idPattern = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
@@ -73,12 +69,9 @@ func Dir() (string, error) {
 
 func Default() Config {
 	return Config{
-		Port:             7777,
 		ProjectsRoot:     "~/Work/Codebase",
 		ProjectsLimit:    5,
 		HiddenProjects:   []string{"aptacomv2"},
-		TodayFile:        "~/.config/desk/today.md",
-		DoneFile:         "~/.config/desk/done.md",
 		EditorApp:        "/Applications/Visual Studio Code.app",
 		FocusOnShortcut:  "Desk Focus On",
 		FocusOffShortcut: "Desk Focus Off",
@@ -108,7 +101,6 @@ func Default() Config {
 			{Name: "Redis", Port: 6379},
 		},
 		DockerSocket: "/var/run/docker.sock",
-		ScratchFile:  "~/.config/desk/scratchpad.md",
 	}
 }
 
@@ -151,13 +143,10 @@ func Load(dir string) (cfg Config, created bool, err error) {
 
 func (c *Config) expand(home string) {
 	c.ProjectsRoot = expandHome(c.ProjectsRoot, home)
-	c.TodayFile = expandHome(c.TodayFile, home)
-	c.DoneFile = expandHome(c.DoneFile, home)
 	c.EditorApp = expandHome(c.EditorApp, home)
 	c.AdbPath = expandHome(c.AdbPath, home)
 	c.ScrcpyPath = expandHome(c.ScrcpyPath, home)
 	c.ApkInstallScript = expandHome(c.ApkInstallScript, home)
-	c.ScratchFile = expandHome(c.ScratchFile, home)
 	c.DockerSocket = expandHome(c.DockerSocket, home)
 	for i := range c.Folders {
 		c.Folders[i].Path = expandHome(c.Folders[i].Path, home)
@@ -178,13 +167,10 @@ func expandHome(p, home string) string {
 }
 
 func (c Config) Validate() error {
-	if c.Port < 1024 || c.Port > 65535 {
-		return fmt.Errorf("port must be between 1024 and 65535")
-	}
 	if c.ProjectsLimit < 1 || c.ProjectsLimit > 20 {
 		return fmt.Errorf("projectsLimit must be between 1 and 20")
 	}
-	for name, p := range map[string]string{"projectsRoot": c.ProjectsRoot, "todayFile": c.TodayFile, "doneFile": c.DoneFile, "editorApp": c.EditorApp, "adbPath": c.AdbPath, "scrcpyPath": c.ScrcpyPath, "scratchFile": c.ScratchFile, "dockerSocket": c.DockerSocket} {
+	for name, p := range map[string]string{"projectsRoot": c.ProjectsRoot, "editorApp": c.EditorApp, "adbPath": c.AdbPath, "scrcpyPath": c.ScrcpyPath, "dockerSocket": c.DockerSocket} {
 		if !filepath.IsAbs(p) {
 			return fmt.Errorf("%s must be an absolute path or start with ~/", name)
 		}

@@ -11,29 +11,34 @@ import (
 	"testing"
 	"time"
 
-	"desk/internal/apps"
-	"desk/internal/pomodoro"
-	"desk/internal/projects"
-	"desk/internal/ssh"
-	"desk/internal/system"
-	"desk/internal/today"
+	"app/internal/apps"
+	"app/internal/pomodoro"
+	"app/internal/projects"
+	"app/internal/ssh"
+	"app/internal/system"
+	"app/internal/today"
 )
 
 type broken struct{}
 
 var errDown = errors.New("disk unavailable")
 
-func (broken) View() pomodoro.View                 { return pomodoro.View{} }
-func (broken) Apps(context.Context) []apps.App     { return []apps.App{} }
-func (broken) Folders() []apps.Folder              { return []apps.Folder{} }
-func (broken) Recent() ([]projects.Project, error) { return nil, errDown }
-func (broken) Read() (today.Today, error)          { return today.Today{}, errDown }
-func (broken) List() ([]ssh.Host, error)           { return nil, errDown }
-func (broken) Snapshot() []system.ServiceStatus    { return []system.ServiceStatus{} }
+func (broken) Apps(context.Context) []apps.App           { return []apps.App{} }
+func (broken) Folders() []apps.Folder                    { return []apps.Folder{} }
+func (broken) View(context.Context) pomodoro.View        { return pomodoro.View{} }
+func (broken) Read(context.Context) (today.Today, error) { return today.Today{}, errDown }
+func (broken) List(context.Context) ([]ssh.Host, error)  { return nil, errDown }
+func (broken) Recent() ([]projects.Project, error)       { return nil, errDown }
+func (broken) Snapshot() []system.ServiceStatus          { return []system.ServiceStatus{} }
 
 func newService(log *slog.Logger, b broken) *Service {
 	return &Service{
-		Pomodoro: b, Apps: b, Projects: b, Today: b, SSH: b, Ports: b,
+		Pomodoro:  b,
+		Apps:      b,
+		Projects:  b,
+		Today:     b,
+		SSH:       b,
+		Ports:     b,
 		Bluetooth: system.NewBluetooth(nil, "", log),
 		Network:   system.NewNetwork(nil, log),
 		ADB:       system.NewADB(nil, "", "", "", log),
@@ -61,12 +66,12 @@ func TestStateDegradesFailingSourcesToWarnings(t *testing.T) {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
-	// NOTE: the page reads these exact keys; changing the set breaks web/assets/app.js.
+	// NOTE: the page reads these exact keys; changing the set breaks public/assets/app.js.
 	want := []string{"adb", "apps", "bluetooth", "folders", "network", "now", "pomodoro", "projects", "services", "ssh", "today", "warnings"}
 	if !slices.Equal(keys, want) {
 		t.Fatalf("keys = %q, want %q", keys, want)
 	}
 	if string(body["projects"]) != "[]" || string(body["ssh"]) != "[]" || string(body["today"]) != "null" {
-		t.Fatalf("fallbacks: projects=%s ssh=%s today=%s", body["projects"], body["ssh"], body["today"])
+		t.Fatalf("fallback: projects=%s", body["projects"])
 	}
 }

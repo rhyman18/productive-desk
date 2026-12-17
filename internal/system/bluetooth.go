@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"desk/internal/execx"
+	"app/internal/execx"
 )
 
 type Device struct {
@@ -49,11 +49,7 @@ func (b *Bluetooth) Snapshot() BluetoothSnapshot {
 	return b.snap
 }
 
-func (b *Bluetooth) Run(ctx context.Context, every time.Duration) {
-	poll(ctx, every, b.refresh)
-}
-
-func (b *Bluetooth) refresh(ctx context.Context) {
+func (b *Bluetooth) Refresh(ctx context.Context) {
 	out, err := b.run.Run(ctx, "system_profiler", "SPBluetoothDataType", "-json")
 	var devices []Device
 	if err == nil {
@@ -150,18 +146,4 @@ func battery(props map[string]any) *int {
 		}
 	}
 	return nil
-}
-
-func poll(ctx context.Context, every time.Duration, fn func(context.Context)) {
-	fn(ctx)
-	t := time.NewTicker(every)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-			fn(ctx)
-		}
-	}
 }

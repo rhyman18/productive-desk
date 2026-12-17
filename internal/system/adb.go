@@ -15,8 +15,8 @@ import (
 	"syscall"
 	"time"
 
-	"desk/internal/execx"
-	"desk/internal/macos"
+	"app/internal/execx"
+	"app/internal/macos"
 )
 
 var (
@@ -69,11 +69,7 @@ func (a *ADB) Snapshot() ADBSnapshot {
 	return a.snap
 }
 
-func (a *ADB) Run(ctx context.Context, every time.Duration) {
-	poll(ctx, every, a.refresh)
-}
-
-func (a *ADB) refresh(ctx context.Context) {
+func (a *ADB) Refresh(ctx context.Context) {
 	snap := ADBSnapshot{Devices: []AndroidDevice{}, CanMirror: fileExists(a.scrcpy), CanInstall: a.install != "" && fileExists(a.install)}
 	var runErr error
 	if !fileExists(a.adb) {
@@ -110,17 +106,35 @@ func (a *ADB) serverUp() bool {
 	return true
 }
 
-// NOTE: the script asks for the device IPs itself and installs everything in its own apk/ folder,
-// so it runs interactively in Terminal from its directory; it also kills the adb server when done.
-func (a *ADB) InstallAPK(ctx context.Context) error {
+// NOTE: the script installs everything in its own apk/ folder, so it runs interactively in Terminal
+// from its directory; it also kills the adb server when done. With no ip it asks for the device IPs itself.
+func (a *ADB) InstallAPK(ctx context.Context, ip string, port int) error {
 	if a.install == "" || !fileExists(a.install) {
 		return ErrNoInstallScript
 	}
-	if err := (macos.Mac{Run: a.run}).TerminalIn(ctx, filepath.Dir(a.install), a.install); err != nil {
+	args := []string{a.install}
+	if ip != "" {
+		addr, err := deviceAddr(ip, port)
+		if err != nil {
+			return err
+		}
+		args = append(args, addr)
+	}
+	if err := (macos.Mac{Run: a.run}).TerminalIn(ctx, filepath.Dir(a.install), args...); err != nil {
 		return fmt.Errorf("open apk installer: %w", err)
 	}
-	a.log.Info("apk installer opened", "script", a.install)
+	a.log.Info("apk installer opened", "script", a.install, "addr", strings.Join(args[1:], " "))
 	return nil
+}
+
+func deviceAddr(ip string, port int) (string, error) {
+	if port == 0 {
+		port = 5555
+	}
+	if net.ParseIP(ip) == nil || port < 1 || port > 65535 {
+		return "", ErrInvalidAddress
+	}
+	return net.JoinHostPort(ip, strconv.Itoa(port)), nil
 }
 
 func (a *ADB) StartServer(ctx context.Context) error {
@@ -134,16 +148,13 @@ func (a *ADB) StartServer(ctx context.Context) error {
 // NOTE: adb connect exits 0 even when it fails, so the result is read from its output, and an
 // unreachable IP would block for ~75s without the timeout.
 func (a *ADB) Connect(ctx context.Context, ip string, port int) error {
-	if port == 0 {
-		port = 5555
-	}
-	if net.ParseIP(ip) == nil || port < 1 || port > 65535 {
-		return ErrInvalidAddress
+	addr, err := deviceAddr(ip, port)
+	if err != nil {
+		return err
 	}
 	if !a.serverUp() {
 		return ErrServerDown
 	}
-	addr := net.JoinHostPort(ip, strconv.Itoa(port))
 	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	out, err := a.run.Run(cctx, a.adb, "connect", addr)
@@ -159,7 +170,7 @@ func (a *ADB) Connect(ctx context.Context, ip string, port int) error {
 		return ConnectError(msg)
 	}
 	a.log.Info("adb connect", "addr", addr, "result", msg)
-	a.refresh(ctx)
+	a.Refresh(ctx)
 	return nil
 }
 
@@ -185,7 +196,7 @@ func (a *ADB) Reconnect(ctx context.Context, serial string) error {
 		return fmt.Errorf("adb reconnect: %w", err)
 	}
 	a.log.Info("adb reconnect", "serial", serial)
-	a.refresh(ctx)
+	a.Refresh(ctx)
 	return nil
 }
 
