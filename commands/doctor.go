@@ -52,11 +52,6 @@ func (*Doctor) Run(ctx context.Context, c *console.Console) error {
 	c.Line("\npaths")
 	check("projects root", s.Cfg.ProjectsRoot)
 	check("editor", s.Cfg.EditorApp)
-	check("adb", s.Cfg.AdbPath)
-	check("scrcpy", s.Cfg.ScrcpyPath)
-	if s.Cfg.ApkInstallScript != "" {
-		check("apk install script", s.Cfg.ApkInstallScript)
-	}
 	check("docker socket", s.Cfg.DockerSocket)
 	if _, err := model.Query[models.TodayList]().Exists(ctx); err != nil {
 		bad("database", "run `make migrate` in ~/Work/Codebase/desk ("+err.Error()+")")

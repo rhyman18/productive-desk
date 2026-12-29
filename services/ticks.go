@@ -14,7 +14,6 @@ var Ticks = []laravel.Tick{
 	drainHooks(),
 	poll("bluetooth", 30*time.Second, func(ctx context.Context, s *Services) { s.Bluetooth.Refresh(ctx) }),
 	poll("network", 10*time.Second, func(ctx context.Context, s *Services) { s.Network.Refresh(ctx) }),
-	poll("adb", 10*time.Second, func(ctx context.Context, s *Services) { s.ADB.Refresh(ctx) }),
 	poll("ports", 10*time.Second, func(ctx context.Context, s *Services) { s.Ports.Refresh(ctx) }),
 }
 

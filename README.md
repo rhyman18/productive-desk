@@ -1,6 +1,6 @@
 # ~/desk
 
-Dashboard desktop bergaya pegboard untuk Plash: kalender bulanan + Google Calendar, pomodoro, launcher app, project terbaru di `~/Work/Codebase`, task hari ini, catatan, shortcut SSH, status Bluetooth, dan koneksi jaringan (Ethernet/Wi-Fi).
+Dashboard desktop bergaya pegboard untuk Plash: kalender bulanan + Google Calendar, pomodoro, launcher app, project terbaru di `~/Work/Codebase`, task hari ini, catatan, status Bluetooth, dan koneksi jaringan (Ethernet/Wi-Fi).
 
 Isinya satu daemon kecil, `deskd`, dibangun dengan [Laravel for Go](https://github.com/laravel/go) (`go.laravel.com` v0.3.0). Daemon ini jalan di `127.0.0.1:7777` dan menyajikan halaman dashboard-nya sendiri (HTML/CSS/JS biasa, tanpa build Node). Data fitur disimpan di SQLite (`~/.config/desk/desk.sqlite`); `config.json` tetap berupa file.
 
@@ -16,8 +16,7 @@ Plash ──► http://127.0.0.1:7777 ──► deskd
                                     ├─ internal/projects   scan ~/Work/Codebase, deteksi Android/Go/Tizen/JS
                                     ├─ internal/today      task hari ini + arsip task selesai
                                     ├─ internal/scratch    catatan cepat, anti-bentrok
-                                    ├─ internal/ssh        shortcut SSH, buka di Terminal
-                                    ├─ internal/system     Bluetooth, koneksi Ethernet/Wi-Fi, device ADB, port service lokal
+                                    ├─ internal/system     Bluetooth, koneksi Ethernet/Wi-Fi, port service lokal
                                     └─ models/, database/  tabel SQLite dan migrasinya
 ```
 
@@ -35,7 +34,7 @@ make doctor       # cek app, folder, database, koneksi, Google, Shortcuts
 
 ### Pindah dari deskd versi file
 
-Versi sebelumnya menyimpan data di `pomodoro.json`, `today.md`, `done.md`, `scratchpad.md`, `ssh.json`, dan `google-token.json`. Sekali saja, sebelum `make install`:
+Versi sebelumnya menyimpan data di `pomodoro.json`, `today.md`, `done.md`, `scratchpad.md`, dan `google-token.json`. Sekali saja, sebelum `make install`:
 
 ```sh
 make import       # hentikan deskd lama, migrasi, lalu salin isi file-file itu ke database
@@ -117,12 +116,8 @@ Kalau daftar berubah dari tab lain di antara dua klik, dashboard menolak perubah
 | `focusOnShortcut`, `focusOffShortcut` | Nama shortcut Focus (kosongkan untuk mematikan) |
 | `calendarId` | Default `primary` |
 | `holidayCalendarId` | Default `id.indonesian#holiday@group.v.calendar.google.com`; kosongkan untuk mematikan hari libur |
-| `adbPath`, `scrcpyPath` | adb dari Android SDK (sama dengan Android Studio) dan scrcpy untuk tombol Mirror; tombol Logcat membuka Android Studio (Logcat); tombol + untuk `adb connect` (port default 5555). deskd tidak menyalakan adb server sendiri karena macOS memblokir akses jaringan lokal server yang dijalankan launchd; pakai tombol Start (Terminal) atau Android Studio |
-| `apkInstallScript` | Script untuk tombol Install APK di tab Android (kosong = tombol disembunyikan); dijalankan di Terminal dari foldernya sendiri. Dialognya meminta IP dan port (default 5555) lalu diteruskan ke script sebagai argumen `ip:port`; IP dikosongkan = script menanyakannya sendiri di Terminal (bisa beberapa IP atau `ip:port`; port di dialog tidak dipakai) |
-| `services` | Port service lokal yang selalu ditampilkan di tab Services, juga saat mati (default MySQL 3306, PostgreSQL 5432, Redis 6379) |
-| `dockerSocket` | Socket Docker Engine; container yang jalan otomatis muncul di tab Services (default `/var/run/docker.sock`, OrbStack dan Docker Desktop) |
-
-Shortcut SSH (tab SSH) disimpan di database; tombol Connect membuka Terminal dengan `ssh -p <port> -- <user>@<ip>` dan langsung menyimpannya.
+| `services` | Port service lokal yang selalu ditampilkan di kartu Services, juga saat mati (default MySQL 3306, PostgreSQL 5432, Redis 6379) |
+| `dockerSocket` | Socket Docker Engine; container yang jalan otomatis muncul di kartu Services (default `/var/run/docker.sock`, OrbStack dan Docker Desktop) |
 
 Kalau path app berbeda (misalnya NetBird terpasang dengan nama lain), `make doctor` akan menandainya `MISSING`.
 

@@ -30,7 +30,6 @@ func TestImportLegacyStateFiles(t *testing.T) {
 		filepath.Join(dir, "today-state.json"):  `{"day":"2026-12-10","archived":"abc"}`,
 		filepath.Join(dir, "done.md"):           "# Done\n\n## 2026-12-01\n- [x] Deploy\n- [x] Ship\n\n## 2026-12-02\n- [x] Review\n",
 		filepath.Join(dir, "scratchpad.md"):     "  ip 10.0.0.1\n",
-		filepath.Join(dir, "ssh.json"):          `[{"id":"abcdefabcdef","name":"old","user":"deploy","host":"10.0.0.5","port":22}]`,
 		filepath.Join(dir, "pomodoro.json"):     `{"preset":2,"mode":"short_break","status":"paused","total":600000000000,"remaining":120000000000,"endsAt":"0001-01-01T00:00:00Z","sessions":3,"day":"2026-12-10"}`,
 		filepath.Join(dir, "google-token.json"): `{"access_token":"at","refresh_token":"refresh-secret-1","token_type":"Bearer","scope":"` + calendar.Scope + `","expiry":"2026-12-10T10:00:00Z"}`,
 	}
@@ -51,12 +50,11 @@ func TestImportLegacyStateFiles(t *testing.T) {
 	client.AssertDatabaseCount("done_tasks", 3)
 	client.AssertDatabaseHas("done_tasks", db.Values{"day": "2026-12-02", "text": "Review"})
 	client.AssertDatabaseHas("notes", db.Values{"text": "  ip 10.0.0.1\n", "version": 1})
-	client.AssertDatabaseHas("ssh_hosts", db.Values{"id": "abcdefabcdef", "user": "deploy"})
 	client.AssertDatabaseHas("pomodoro_states", db.Values{"preset": 2, "mode": "short_break", "remaining_ms": 120000, "sessions": 3})
 	client.AssertDatabaseHas("google_tokens", db.Values{"refresh_token": "refresh-secret-1", "scope": calendar.Scope})
 
 	tests.Do(client, "GET", "/api/state", "", nil).AssertOK().
-		AssertJSONPath("pomodoro.status", "paused").AssertJSONPath("ssh.0.id", "abcdefabcdef").AssertJSONCount("today.tasks", 1)
+		AssertJSONPath("pomodoro.status", "paused").AssertJSONCount("today.tasks", 1)
 	client.AssertDatabaseHas("done_tasks", db.Values{"day": "2026-12-10", "text": "Fix bug"})
 
 	client.Command("import").AssertOutputContains("skipped, today_lists already has data")

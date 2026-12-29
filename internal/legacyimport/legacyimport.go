@@ -17,7 +17,6 @@ import (
 
 	"app/internal/calendar"
 	"app/internal/pomodoro"
-	"app/internal/ssh"
 	"app/models"
 )
 
@@ -50,7 +49,6 @@ func Run(ctx context.Context, dir string, force bool) ([]Result, error) {
 		{"today", paths.today, []string{"today_lists", "tasks"}, importToday(rolloverDay(dir))},
 		{"done", paths.done, []string{"done_tasks"}, importDone},
 		{"scratchpad", paths.scratch, []string{"notes"}, importScratch},
-		{"ssh", filepath.Join(dir, "ssh.json"), []string{"ssh_hosts"}, importSSH},
 		{"google token", filepath.Join(dir, "google-token.json"), []string{"google_tokens"}, importToken},
 	}
 	var out []Result
@@ -211,17 +209,6 @@ func importScratch(ctx context.Context, data []byte) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("%d byte(s)", len(data)), nil
-}
-
-func importSSH(ctx context.Context, data []byte) (string, error) {
-	var hosts []ssh.Host
-	if err := json.Unmarshal(data, &hosts); err != nil {
-		return "", fmt.Errorf("parse: %w", err)
-	}
-	if err := (ssh.DBStore{}).Save(ctx, hosts); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("%d host(s)", len(hosts)), nil
 }
 
 func importToken(ctx context.Context, data []byte) (string, error) {

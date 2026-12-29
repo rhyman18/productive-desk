@@ -5,7 +5,7 @@ import { updateApps, updateFolders, updateProjects } from './js/launch.js';
 import { updateToday } from './js/today.js';
 import './js/history.js';
 import { updateBluetooth, updateNetwork } from './js/connections.js';
-import { updateTools } from './js/tools.js';
+import { updateServices } from './js/tools.js';
 import { loadScratch } from './js/scratch.js';
 
 async function refreshState() {
@@ -20,7 +20,7 @@ async function refreshState() {
     updateToday(s.today);
     updateBluetooth(s.bluetooth);
     updateNetwork(s.network);
-    updateTools({ adb: s.adb, services: s.services, ssh: s.ssh });
+    updateServices(s.services);
     $('stage').classList.remove('offline');
   } catch (err) {
     console.error('[desk] state refresh failed', err);

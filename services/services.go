@@ -19,7 +19,6 @@ import (
 	"app/internal/pomodoro"
 	"app/internal/projects"
 	"app/internal/scratch"
-	"app/internal/ssh"
 	"app/internal/system"
 	"app/internal/today"
 )
@@ -36,13 +35,11 @@ type Services struct {
 	Pomodoro  *pomodoro.Service
 	Today     *today.Service
 	Scratch   *scratch.Service
-	SSH       *ssh.Service
 	Google    *calendar.Google
 	Calendar  *calendar.Service
 	hooks     *hookQueue
 	Bluetooth *system.Bluetooth
 	Network   *system.Network
-	ADB       *system.ADB
 	Ports     *system.Ports
 	Dashboard *dashboard.Service
 }
@@ -63,24 +60,20 @@ func New(env *config.Env, app *laravel.App) Services {
 	s.Pomodoro = pomodoro.New(pomodoro.DBStore{}, s.hooks, log, func() time.Time { return time.Now().Round(0) })
 	s.Today = today.New(log, time.Now)
 	s.Scratch = scratch.New()
-	s.SSH = ssh.New(ssh.DBStore{}, s.Mac, log)
 	s.Google = &calendar.Google{SecretPath: filepath.Join(s.Dir, "google-client.json"), Tokens: calendar.DBStore{}}
 	s.Calendar = calendar.NewService(s.Google, s.Google, s.Cfg.CalendarID, s.Cfg.HolidayCalendar, 5*time.Minute, time.Now, log)
 	s.Projects = projects.New(s.Cfg.ProjectsRoot, s.Cfg.ProjectsLimit, s.Cfg.HiddenProjects, s.Apps)
 	run := macRunner{s.Mac}
 	s.Bluetooth = system.NewBluetooth(run, filepath.Join(s.Dir, "bt-battery.json"), log)
 	s.Network = system.NewNetwork(run, log)
-	s.ADB = system.NewADB(run, s.Cfg.AdbPath, s.Cfg.ScrcpyPath, s.Cfg.ApkInstallScript, log)
 	s.Ports = system.NewPorts(run, s.Cfg.Services, s.Cfg.DockerSocket, log)
 	s.Dashboard = &dashboard.Service{
 		Pomodoro:  s.Pomodoro,
 		Apps:      s.Apps,
 		Projects:  s.Projects,
 		Today:     s.Today,
-		SSH:       s.SSH,
 		Bluetooth: s.Bluetooth,
 		Network:   s.Network,
-		ADB:       s.ADB,
 		Ports:     s.Ports,
 		Log:       log,
 		Now:       time.Now,
