@@ -47,9 +47,6 @@ type Config struct {
 	HolidayCalendar  string    `json:"holidayCalendarId"`
 	Folders          []Folder  `json:"folders"`
 	Apps             []App     `json:"apps"`
-	AdbPath          string    `json:"adbPath"`
-	ScrcpyPath       string    `json:"scrcpyPath"`
-	ApkInstallScript string    `json:"apkInstallScript"`
 	Services         []Service `json:"services"`
 	DockerSocket     string    `json:"dockerSocket"`
 }
@@ -93,8 +90,6 @@ func Default() Config {
 			{ID: "whatsapp", Name: "WhatsApp", Path: "/Applications/WhatsApp.app", Icon: "message-circle", Group: "chat", MuteInFocus: true},
 			{ID: "slack", Name: "Slack", Path: "/Applications/Slack.app", Icon: "hash", Group: "chat", MuteInFocus: true},
 		},
-		AdbPath:    "~/Library/Android/sdk/platform-tools/adb",
-		ScrcpyPath: "/opt/homebrew/bin/scrcpy",
 		Services: []Service{
 			{Name: "MySQL", Port: 3306},
 			{Name: "PostgreSQL", Port: 5432},
@@ -144,9 +139,6 @@ func Load(dir string) (cfg Config, created bool, err error) {
 func (c *Config) expand(home string) {
 	c.ProjectsRoot = expandHome(c.ProjectsRoot, home)
 	c.EditorApp = expandHome(c.EditorApp, home)
-	c.AdbPath = expandHome(c.AdbPath, home)
-	c.ScrcpyPath = expandHome(c.ScrcpyPath, home)
-	c.ApkInstallScript = expandHome(c.ApkInstallScript, home)
 	c.DockerSocket = expandHome(c.DockerSocket, home)
 	for i := range c.Folders {
 		c.Folders[i].Path = expandHome(c.Folders[i].Path, home)
@@ -170,13 +162,10 @@ func (c Config) Validate() error {
 	if c.ProjectsLimit < 1 || c.ProjectsLimit > 20 {
 		return fmt.Errorf("projectsLimit must be between 1 and 20")
 	}
-	for name, p := range map[string]string{"projectsRoot": c.ProjectsRoot, "editorApp": c.EditorApp, "adbPath": c.AdbPath, "scrcpyPath": c.ScrcpyPath, "dockerSocket": c.DockerSocket} {
+	for name, p := range map[string]string{"projectsRoot": c.ProjectsRoot, "editorApp": c.EditorApp, "dockerSocket": c.DockerSocket} {
 		if !filepath.IsAbs(p) {
 			return fmt.Errorf("%s must be an absolute path or start with ~/", name)
 		}
-	}
-	if c.ApkInstallScript != "" && !filepath.IsAbs(c.ApkInstallScript) {
-		return fmt.Errorf("apkInstallScript must be an absolute path or start with ~/")
 	}
 	for _, name := range c.HiddenProjects {
 		if name == "" || name != filepath.Base(name) || strings.HasPrefix(name, ".") {

@@ -21,7 +21,7 @@ func TestState(t *testing.T) {
 	if err := json.Unmarshal([]byte(res.Body), &body); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"now", "bluetooth", "network", "adb", "services"} {
+	for _, key := range []string{"now", "bluetooth", "network", "services"} {
 		if _, ok := body[key]; !ok {
 			t.Errorf("state is missing %q: %s", key, res.Body)
 		}

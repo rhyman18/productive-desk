@@ -2,7 +2,6 @@ package macos
 
 import (
 	"context"
-	"os"
 	"strings"
 
 	"app/internal/execx"
@@ -56,48 +55,4 @@ func lines(out []byte) []string {
 		}
 	}
 	return res
-}
-
-// NOTE: commands open in Terminal through a throwaway .command file instead of AppleScript, so no
-// Automation permission is needed; the script deletes itself as soon as Terminal runs it.
-func (m Mac) Terminal(ctx context.Context, args ...string) error {
-	return m.TerminalIn(ctx, "", args...)
-}
-
-// TerminalIn is Terminal started from dir, for scripts that use paths relative to their own folder.
-func (m Mac) TerminalIn(ctx context.Context, dir string, args ...string) error {
-	f, err := os.CreateTemp("", "desk-*.command")
-	if err != nil {
-		return err
-	}
-	_, err = f.WriteString(terminalScript(dir, args))
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Chmod(f.Name(), 0o700)
-	}
-	if err == nil {
-		_, err = m.Run.Run(ctx, "open", "-a", "Terminal", f.Name())
-	}
-	if err != nil {
-		os.Remove(f.Name())
-	}
-	return err
-}
-
-func terminalScript(dir string, args []string) string {
-	quoted := make([]string, len(args))
-	for i, s := range args {
-		quoted[i] = shellQuote(s)
-	}
-	cd := ""
-	if dir != "" {
-		cd = "cd " + shellQuote(dir) + " || exit 1\n"
-	}
-	return "#!/bin/sh\nrm -f \"$0\"\n" + cd + "exec " + strings.Join(quoted, " ") + "\n"
-}
-
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
