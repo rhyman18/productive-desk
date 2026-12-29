@@ -96,7 +96,7 @@ func classify(err error) Error {
 	case errors.Is(err, calendar.ErrInvalidInput):
 		return Error{http.StatusBadRequest, err.Error()}
 	case errors.Is(err, calendar.ErrNeedsWriteScope):
-		return Error{http.StatusForbidden, "izin tulis Google Calendar belum ada, jalankan make auth di ~/Work/desk"}
+		return Error{http.StatusForbidden, "izin tulis Google Calendar belum ada, jalankan make auth di ~/Work/Codebase/desk"}
 	case errors.Is(err, calendar.ErrForbidden):
 		return Error{http.StatusForbidden, "Google menolak mengubah event ini"}
 	case errors.Is(err, calendar.ErrEventNotFound):

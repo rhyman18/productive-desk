@@ -171,7 +171,7 @@ function holidayRow(h) {
 function setupRow(status) {
   if (status !== 'not_configured' && status !== 'not_connected') return null;
   return el('li', { class: 'emptyli warn' }, icon('circle-alert'),
-    el('span', {}, status === 'not_configured' ? 'Setup Google OAuth client dulu (lihat README)' : 'Jalankan make auth di ~/Work/desk'));
+    el('span', {}, status === 'not_configured' ? 'Setup Google OAuth client dulu (lihat README)' : 'Jalankan make auth di ~/Work/Codebase/desk'));
 }
 
 function renderUpcoming(status) {
@@ -253,7 +253,7 @@ function canEditCalendar() {
     return false;
   }
   if (!cal?.canWrite) {
-    toast('Izin tulis belum ada. Jalankan make auth di ~/Work/desk');
+    toast('Izin tulis belum ada. Jalankan make auth di ~/Work/Codebase/desk');
     return false;
   }
   return true;
