@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"slices"
@@ -23,10 +24,11 @@ const (
 	apiBase        = "https://api.bitbucket.org/2.0"
 	webBase        = "https://bitbucket.org/"
 	refreshTimeout = 2 * time.Minute
+	closedFor      = 7 * 24 * time.Hour
 
-	pullRequestFields = "values.id,values.title,values.draft,values.links.html.href,values.author.display_name," +
+	pullRequestFields = "values.id,values.title,values.state,values.draft,values.links.html.href,values.author.display_name," +
 		"values.source.commit.hash,values.destination.repository.full_name," +
-		"values.participants.approved,values.participants.state,values.participants.user.uuid"
+		"values.participants.role,values.participants.approved,values.participants.state,values.participants.user.uuid"
 )
 
 // The codes the page turns into messages.
@@ -83,10 +85,12 @@ type PullRequest struct {
 	ID               int    `json:"id"`
 	Title            string `json:"title"`
 	Author           string `json:"author"`
+	State            string `json:"state"`
 	Draft            bool   `json:"draft"`
 	Review           bool   `json:"review"`
 	NeedsYou         bool   `json:"needsYou"`
 	Approvals        int    `json:"approvals"`
+	Reviewers        int    `json:"reviewers"`
 	ChangesRequested bool   `json:"changesRequested"`
 	Conflict         bool   `json:"conflict"`
 	PipelineFailed   bool   `json:"pipelineFailed"`
@@ -138,7 +142,7 @@ func (s *Service) Refresh(ctx context.Context) {
 	defer s.mu.Unlock()
 	if err == nil {
 		if s.snap.UpdatedAt == nil || s.snap.Error != "" || len(s.snap.PullRequests) != len(next.PullRequests) {
-			s.log.Info("pull requests", "open", len(next.PullRequests), "missing_repos", len(next.MissingRepos))
+			s.log.Info("pull requests", "count", len(next.PullRequests), "missing_repos", len(next.MissingRepos))
 		}
 		s.snap = next
 		return
@@ -176,19 +180,25 @@ func (s *Service) fetch(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, fmt.Errorf("read bitbucket user: %w", err)
 	}
 
-	own, err := listOpen(ctx, client.URLParameters("workspace", settings.Workspace, "user", me.UUID),
-		"/workspaces/{workspace}/pullrequests/{user}")
+	const ownPath = "/workspaces/{workspace}/pullrequests/{user}"
+	mine := client.URLParameters("workspace", settings.Workspace, "user", me.UUID)
+	own, err := list(ctx, mine.QueryParam("state", "OPEN"), ownPath)
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("list own pull requests: %w", err)
+	}
+	closed, err := list(ctx, mine.Query(url.Values{"state": {"MERGED", "DECLINED"}, "sort": {"-closed_on"},
+		"q": {"closed_on >= " + s.now().Add(-closedFor).UTC().Format(time.RFC3339)}}), ownPath)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("list own closed pull requests: %w", err)
 	}
 	snap := Snapshot{PullRequests: []PullRequest{}}
 	for _, it := range own {
 		snap.PullRequests = append(snap.PullRequests, it.toPullRequest())
 	}
 
-	reviewing := client.QueryParam("q", fmt.Sprintf(`state="OPEN" AND reviewers.uuid=%q`, me.UUID))
+	reviewing := client.QueryParam("state", "OPEN").QueryParam("q", fmt.Sprintf(`state="OPEN" AND reviewers.uuid=%q`, me.UUID))
 	for _, repo := range settings.Repos {
-		items, err := listOpen(ctx, reviewing.URLParameters("workspace", settings.Workspace, "repo", repo),
+		items, err := list(ctx, reviewing.URLParameters("workspace", settings.Workspace, "repo", repo),
 			"/repositories/{workspace}/{repo}/pullrequests")
 		if status(err) == http.StatusNotFound {
 			snap.MissingRepos = append(snap.MissingRepos, repo)
@@ -215,14 +225,17 @@ func (s *Service) fetch(ctx context.Context) (Snapshot, error) {
 		pr.NeedsYou = pr.Review || pr.ChangesRequested || pr.Conflict || pr.PipelineFailed
 	}
 	slices.SortStableFunc(snap.PullRequests, func(a, b PullRequest) int { return cmp.Compare(rank(a), rank(b)) })
+	for _, it := range closed {
+		snap.PullRequests = append(snap.PullRequests, it.toPullRequest())
+	}
 	now := s.now()
 	snap.UpdatedAt = &now
 	return snap, nil
 }
 
-// shortcut: reads the first 50 open pull requests per list, follow "next" when a list grows past that.
-func listOpen(ctx context.Context, client *httpclient.Client, path string) ([]apiPullRequest, error) {
-	page, err := client.QueryParam("state", "OPEN").QueryParam("pagelen", "50").QueryParam("fields", pullRequestFields).
+// shortcut: reads the first 50 pull requests per list, follow "next" when a list grows past that.
+func list(ctx context.Context, client *httpclient.Client, path string) ([]apiPullRequest, error) {
+	page, err := client.QueryParam("pagelen", "50").QueryParam("fields", pullRequestFields).
 		GetJSON[page[apiPullRequest]](ctx, path)
 	return page.Values, err
 }
@@ -298,6 +311,7 @@ type account struct {
 type apiPullRequest struct {
 	ID     int     `json:"id"`
 	Title  string  `json:"title"`
+	State  string  `json:"state"`
 	Draft  bool    `json:"draft"`
 	Author account `json:"author"`
 	Links  struct {
@@ -314,6 +328,7 @@ type apiPullRequest struct {
 		} `json:"repository"`
 	} `json:"destination"`
 	Participants []struct {
+		Role     string  `json:"role"`
 		Approved bool    `json:"approved"`
 		State    string  `json:"state"`
 		User     account `json:"user"`
@@ -327,13 +342,17 @@ func (it apiPullRequest) toPullRequest() PullRequest {
 		ID:     it.ID,
 		Title:  it.Title,
 		Author: it.Author.DisplayName,
+		State:  it.State,
 		Draft:  it.Draft,
 		url:    it.Links.HTML.Href,
 		commit: it.Source.Commit.Hash,
 	}
 	for _, p := range it.Participants {
-		if p.Approved {
-			pr.Approvals++
+		if p.Role == "REVIEWER" {
+			pr.Reviewers++
+			if p.Approved {
+				pr.Approvals++
+			}
 		}
 		if p.State == "changes_requested" {
 			pr.ChangesRequested = true

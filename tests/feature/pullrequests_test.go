@@ -41,7 +41,7 @@ func pullRequests(t *testing.T, client *laraveltest.Client) bitbucket.Snapshot {
 const bitbucketSettings = `{"email":"dev@example.com","token":"secret-token","workspace":"acme","repos":["web","gone"]}`
 
 func prJSON(repo, id, title, commit, participants string) string {
-	return `{"id":` + id + `,"title":"` + title + `","author":{"display_name":"Sam Lee"},` +
+	return `{"id":` + id + `,"title":"` + title + `","state":"OPEN","author":{"display_name":"Sam Lee"},` +
 		`"links":{"html":{"href":"https://bitbucket.org/acme/` + repo + `/pull-requests/` + id + `"}},` +
 		`"source":{"commit":{"hash":"` + commit + `"}},"destination":{"repository":{"full_name":"acme/` + repo + `"}},` +
 		`"participants":[` + participants + `]}`
@@ -55,7 +55,11 @@ func TestPullRequestsShowWhatNeedsTheUser(t *testing.T) {
 	list := func(prs ...string) httpclienttest.Response {
 		return httpclienttest.Text(`{"values":[`+strings.Join(prs, ",")+`]}`).WithHeader("Content-Type", "application/json")
 	}
-	approved := `{"approved":true,"state":"approved","user":{"uuid":"{other}"}}`
+	approved := `{"role":"REVIEWER","approved":true,"state":"approved","user":{"uuid":"{other}"}}`
+	halfApproved := approved + `,{"role":"REVIEWER","approved":false,"state":null,"user":{"uuid":"{third}"}}` +
+		`,{"role":"PARTICIPANT","approved":true,"state":"approved","user":{"uuid":"{visitor}"}}`
+	changesRequested := `{"role":"REVIEWER","approved":false,"state":"changes_requested","user":{"uuid":"{other}"}}`
+	closedAs := func(state, pr string) string { return strings.Replace(pr, `"OPEN"`, `"`+state+`"`, 1) }
 	api := httpclienttest.New(client).
 		Respond("api.bitbucket.org/2.0/user", httpclienttest.JSON(map[string]string{"uuid": "{me}"})).
 		Respond("*/acme/api/pullrequests/1/statuses*", httpclienttest.Text(`{"values":[
@@ -67,8 +71,12 @@ func TestPullRequestsShowWhatNeedsTheUser(t *testing.T) {
 		Respond("*/acme/api/pullrequests/5/mergeability/checks*", httpclienttest.Status(500)).
 		Respond("*/mergeability/checks*", list()).
 		Respond("*/statuses*", list()).
-		Respond("*/workspaces/acme/pullrequests/*", list(
-			prJSON("api", "2", "Approved work", "bbb222", approved),
+		Respond("*/workspaces/acme/pullrequests/*state=MERGED&state=DECLINED*", list(
+			closedAs("DECLINED", prJSON("api", "9", "Dropped idea", "fff666", changesRequested)),
+			closedAs("MERGED", prJSON("api", "3", "Shipped work", "fff777", approved)),
+		)).
+		Respond("*/workspaces/acme/pullrequests/*state=OPEN*", list(
+			prJSON("api", "2", "Approved work", "bbb222", halfApproved),
 			prJSON("api", "5", "Checks are down", "eee555", ""),
 			prJSON("api", "1", "Red pipeline", "aaa111", ""),
 			prJSON("api", "4", "Conflicting work", "ddd444", ""),
@@ -87,7 +95,7 @@ func TestPullRequestsShowWhatNeedsTheUser(t *testing.T) {
 	for i, pr := range snap.PullRequests {
 		titles[i] = pr.Title
 	}
-	if want := []string{"Please review", "Red pipeline", "Conflicting work", "Approved work", "Checks are down"}; !slices.Equal(titles, want) {
+	if want := []string{"Please review", "Red pipeline", "Conflicting work", "Approved work", "Checks are down", "Dropped idea", "Shipped work"}; !slices.Equal(titles, want) {
 		t.Fatalf("order = %q, want %q", titles, want)
 	}
 	review, red, conflict, ok, down := snap.PullRequests[0], snap.PullRequests[1], snap.PullRequests[2], snap.PullRequests[3], snap.PullRequests[4]
@@ -97,12 +105,20 @@ func TestPullRequestsShowWhatNeedsTheUser(t *testing.T) {
 	if !red.PipelineFailed || !red.NeedsYou || !conflict.Conflict || !conflict.NeedsYou {
 		t.Errorf("own pull requests with problems = %+v, %+v", red, conflict)
 	}
-	if ok.PipelineFailed || ok.NeedsYou || ok.Approvals != 1 || !down.Unchecked || down.NeedsYou {
+	if ok.PipelineFailed || ok.NeedsYou || ok.Approvals != 1 || ok.Reviewers != 2 || !down.Unchecked || down.NeedsYou {
 		t.Errorf("own pull requests without problems = %+v, %+v", ok, down)
 	}
 
+	dropped, shipped := snap.PullRequests[5], snap.PullRequests[6]
+	if dropped.State != "DECLINED" || dropped.NeedsYou || shipped.State != "MERGED" || shipped.Approvals != 1 || shipped.Reviewers != 1 {
+		t.Errorf("own closed pull requests = %+v, %+v", dropped, shipped)
+	}
+
 	api.AssertSent(func(r *httpclienttest.Request) bool {
-		return strings.Contains(r.URL, "/repositories/acme/web/pullrequests") && strings.Contains(r.URL, "reviewers.uuid") &&
+		return strings.Contains(r.URL, "state=MERGED") && strings.Contains(r.URL, "closed_on+%3E%3D+")
+	})
+	api.AssertSent(func(r *httpclienttest.Request) bool {
+		return strings.Contains(r.URL, "/repositories/acme/web/pullrequests") && strings.Contains(r.URL, "reviewers.uuid") && strings.Contains(r.URL, "state=OPEN") &&
 			strings.HasPrefix(r.Header.Get("Authorization"), "Basic ")
 	})
 	if body := tests.Do(client, "GET", "/api/state", "", nil).Body; strings.Contains(body, "secret-token") || strings.Contains(body, "dev@example.com") {
@@ -150,7 +166,7 @@ func TestPullRequestsSurviveAnOutage(t *testing.T) {
 	httpclienttest.New(client).
 		Respond("api.bitbucket.org/2.0/user", httpclienttest.NewSequence(
 			httpclienttest.JSON(map[string]string{"uuid": "{me}"}), httpclienttest.FailedConnection())).
-		Respond("*/workspaces/acme/pullrequests/*", httpclienttest.Text(`{"values":[`+prJSON("api", "1", "Kept", "aaa111", "")+`]}`)).
+		Respond("*/workspaces/acme/pullrequests/*state=OPEN*", httpclienttest.Text(`{"values":[`+prJSON("api", "1", "Kept", "aaa111", "")+`]}`)).
 		Respond("*", httpclienttest.Text(`{"values":[]}`))
 
 	first := pullRequests(t, client)

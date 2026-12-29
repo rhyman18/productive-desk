@@ -83,6 +83,8 @@ Di dashboard (Browsing Mode aktif), klik tanggal mana pun untuk melihat acaranya
 
 Kartu **Pull requests** menampilkan pull request kamu yang masih terbuka dan yang menunggu review kamu. Yang butuh tindakan ada di atas: perlu direview, pipeline gagal, konflik, atau ada permintaan perubahan. Klik satu baris untuk membukanya di browser.
 
+Setiap baris menampilkan jumlah reviewer yang sudah approve, misalnya `1/3 approval`. Status **Approved** baru muncul kalau semua reviewer sudah approve. Pull request kamu yang sudah merged atau declined tetap tampil 7 hari di bawah yang masih terbuka. Pull request orang lain hilang begitu merged atau declined.
+
 1. Buka https://id.atlassian.com/manage-profile/security/api-tokens → **Create API token with scopes** → pilih app **Bitbucket**.
 2. Pilih scope `read:user:bitbucket` dan `read:pullrequest:bitbucket`. Masa berlaku token paling lama 1 tahun.
 3. Simpan sebagai `~/.config/desk/bitbucket.json`, lalu batasi aksesnya:

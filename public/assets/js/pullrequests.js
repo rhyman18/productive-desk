@@ -7,6 +7,8 @@ const ERRORS = {
   unavailable: 'Bitbucket tidak bisa dihubungi',
 };
 
+const CLOSED = { MERGED: 'Merged', DECLINED: 'Declined' };
+
 function problems(pr) {
   return [
     pr.review && 'Needs review',
@@ -17,10 +19,11 @@ function problems(pr) {
 }
 
 function status(pr) {
+  if (CLOSED[pr.state]) return ['led off', CLOSED[pr.state]];
   if (pr.needsYou) return ['led warn', problems(pr)[0]];
   if (pr.draft) return ['led off', 'Draft'];
   if (pr.unchecked) return ['led off', 'Not checked'];
-  if (pr.approvals) return ['led', 'Approved'];
+  if (pr.reviewers && pr.approvals === pr.reviewers) return ['led', 'Approved'];
   return ['led off', 'Open'];
 }
 
@@ -28,10 +31,10 @@ const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w)
 
 function prRow(pr) {
   const [led, text] = status(pr);
-  const meta = [`${pr.repo} #${pr.id}`, pr.review && pr.author, pr.approvals && `${pr.approvals} ${pr.approvals === 1 ? 'approval' : 'approvals'}`];
+  const meta = [`${pr.repo} #${pr.id}`, pr.review && pr.author, pr.reviewers ? `${pr.approvals}/${pr.reviewers} approval` : 'No reviewers'];
   return el('button', {
     class: pr.needsYou ? 'dev svc need' : 'dev svc',
-    title: [pr.title, ...problems(pr)].join(' · '),
+    title: [pr.title, ...(CLOSED[pr.state] ? [] : problems(pr))].join(' · '),
     onclick: () => action(`/api/open/pr/${encodeURIComponent(pr.repo)}/${pr.id}`),
   },
   el('span', { class: 'chip', 'aria-hidden': 'true' }, (pr.review && initials(pr.author)) || icon('git-pull-request')),
@@ -48,6 +51,7 @@ export const updatePullRequests = (view) => renderIfChanged('prs', view, ({ erro
   else if (!pullRequests.length) rows.push(el('div', { class: 'empty' }, icon('git-pull-request'), updatedAt ? 'Tidak ada pull request yang terbuka' : 'Memuat…'));
 
   const waiting = pullRequests.filter((pr) => pr.needsYou).length;
-  $('prcount').textContent = pullRequests.length ? `${waiting} ${waiting === 1 ? 'needs' : 'need'} you · ${pullRequests.length} open` : '';
+  const open = pullRequests.filter((pr) => !CLOSED[pr.state]).length;
+  $('prcount').textContent = open ? `${waiting} ${waiting === 1 ? 'needs' : 'need'} you · ${open} open` : '';
   $('prlist').replaceChildren(...rows);
 });
