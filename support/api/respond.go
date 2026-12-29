@@ -11,7 +11,6 @@ import (
 	"app/internal/apps"
 	"app/internal/bitbucket"
 	"app/internal/calendar"
-	"app/internal/claude"
 	"app/internal/pomodoro"
 	"app/internal/projects"
 	"app/internal/scratch"
@@ -66,7 +65,7 @@ func Fail(r *web.Request, err error) *web.Response {
 func classify(err error) Error {
 	switch {
 	case errors.Is(err, apps.ErrNotFound), errors.Is(err, projects.ErrNotFound), errors.Is(err, today.ErrNotFound),
-		errors.Is(err, bitbucket.ErrNotFound), errors.Is(err, claude.ErrNotFound):
+		errors.Is(err, bitbucket.ErrNotFound):
 		return Error{http.StatusNotFound, "not found"}
 	case errors.Is(err, projects.ErrInvalid), errors.Is(err, pomodoro.ErrInvalid):
 		return Error{http.StatusBadRequest, "invalid request"}

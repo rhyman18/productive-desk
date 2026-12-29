@@ -1,6 +1,6 @@
 # ~/desk
 
-Dashboard desktop bergaya pegboard untuk Plash: kalender bulanan + Google Calendar, pomodoro, pull request Bitbucket, limit dan task Claude, launcher app, project terbaru di `~/Work/Codebase`, task hari ini, catatan, status Bluetooth, dan koneksi jaringan (Ethernet/Wi-Fi).
+Dashboard desktop bergaya pegboard untuk Plash: kalender bulanan + Google Calendar, pomodoro, pull request Bitbucket, limit paket Claude, launcher app, project terbaru di `~/Work/Codebase`, task hari ini, catatan, status Bluetooth, dan koneksi jaringan (Ethernet/Wi-Fi).
 
 Isinya satu daemon kecil, `deskd`, dibangun dengan [Laravel for Go](https://github.com/laravel/go) (`go.laravel.com` v0.3.0). Daemon ini jalan di `127.0.0.1:7777` dan menyajikan halaman dashboard-nya sendiri (HTML/CSS/JS biasa, tanpa build Node). Data fitur disimpan di SQLite (`~/.config/desk/desk.sqlite`); `config.json` tetap berupa file.
 
@@ -13,7 +13,7 @@ Plash ──► http://127.0.0.1:7777 ──► deskd
                                     ├─ internal/pomodoro   timer di server (tetap jalan walau halaman reload)
                                     ├─ internal/calendar   Google Calendar API (OAuth2 + PKCE), cache 5 menit
                                     ├─ internal/bitbucket  pull request milik sendiri dan yang menunggu review, dibaca tiap 5 menit
-                                    ├─ internal/claude     limit paket dan task Claude dari file yang ditulis app Claude
+                                    ├─ internal/claude     limit paket Claude dari file yang ditulis app Claude
                                     ├─ internal/apps       launcher (allowlist dari config), deteksi app yang jalan
                                     ├─ internal/projects   scan ~/Work/Codebase, deteksi Android/Go/Tizen/JS
                                     ├─ internal/today      task hari ini + arsip task selesai
@@ -106,14 +106,13 @@ chmod 600 ~/.config/desk/bitbucket.json
 
 ## Claude
 
-Kartu **Claude** menampilkan pemakaian limit paket (5 jam dan mingguan) dan task dari board project Claude. deskd tidak login ke Claude dan tidak membaca percakapan. Datanya berasal dari dua file di `~/.config/desk` yang ditulis scheduled task di app Claude setiap jam:
+Kartu **Claude** menampilkan pemakaian limit paket (5 jam dan mingguan). deskd tidak login ke Claude dan tidak membaca percakapan. Datanya berasal dari `~/.config/desk/claude-usage.json`, yang ditulis scheduled task di app Claude setiap jam:
 
-| File | Isi |
-|---|---|
-| `claude-usage.json` | `{"five": {"percentUsed": 7, "resetsAt": "2026-01-01T05:00:00Z"}, "week": {"percentUsed": 6, "resetsAt": "2026-01-05T02:00:00Z"}}` |
-| `claude-board.json` | Salinan dokumen `board/state` dari board project |
+```json
+{"five": {"percentUsed": 7, "resetsAt": "2026-01-01T05:00:00Z"}, "week": {"percentUsed": 6, "resetsAt": "2026-01-05T02:00:00Z"}}
+```
 
-Scheduled task hanya jalan saat app Claude terbuka. Kalau data lebih tua dari 3 jam, kartu menampilkan ikon peringatan di samping jam update. Task yang selesai hilang dari kartu setelah 7 hari. Isi `claudeProject` di `config.json` supaya task bisa diklik.
+Scheduled task hanya jalan saat app Claude terbuka. Kalau data lebih tua dari 3 jam, kartu menampilkan ikon peringatan di samping jam update.
 
 ## Focus mode saat pomodoro
 
@@ -154,7 +153,6 @@ Kalau daftar berubah dari tab lain di antara dua klik, dashboard menolak perubah
 | `focusOnShortcut`, `focusOffShortcut` | Nama shortcut Focus (kosongkan untuk mematikan) |
 | `calendarId` | Default `primary` |
 | `holidayCalendarId` | Default `id.indonesian#holiday@group.v.calendar.google.com`; kosongkan untuk mematikan hari libur |
-| `claudeProject` | Bagian `chan_...` dari alamat project di claude.ai, dipakai untuk membuka task Claude (default kosong) |
 | `services` | Port service lokal yang selalu ditampilkan di daftar Services, juga saat mati (default MySQL 3306, PostgreSQL 5432, Redis 6379) |
 | `dockerSocket` | Socket Docker Engine; container yang jalan otomatis muncul di daftar Services (default `/var/run/docker.sock`, OrbStack dan Docker Desktop) |
 
@@ -186,10 +184,9 @@ Baris **Services** di kartu yang sama merangkum berapa service lokal yang jalan.
 - Hanya listen di `127.0.0.1`. Header `Host` dicek untuk mencegah DNS rebinding.
 - Database `~/.config/desk/desk.sqlite` (chmod 600) berisi token Google; jangan dibagikan.
 - `~/.config/desk/bitbucket.json` berisi token Bitbucket; harus chmod 600 (`make doctor` mengeceknya) dan tidak pernah dikirim ke halaman.
-- `claude-usage.json` dan `claude-board.json` berisi judul task Claude; keduanya hanya ada di `~/.config/desk`, bukan di repo.
 - Semua `/api/*` butuh token acak (`~/.config/desk/token`, chmod 600) yang hanya bisa dibaca oleh halaman dari deskd sendiri.
 - POST ditolak kalau `Origin`/`Sec-Fetch-Site` bukan dari deskd.
-- Launcher hanya membuka app/folder yang ada di config dan project yang benar-benar ada di `projectsRoot`, plus pull request dan task yang sedang tampil di kartu (tidak menerima path bebas).
+- Launcher hanya membuka app/folder yang ada di config dan project yang benar-benar ada di `projectsRoot`, plus pull request yang sedang tampil di kartu (tidak menerima path bebas).
 - CSP ketat: tanpa inline script/style, tanpa resource eksternal.
 
 ## Development

@@ -302,15 +302,15 @@ h2 { font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
 .tools.tone-light { color-scheme: light; }
 .tpanel { flex: 1; min-height: 0; margin: 8px -16px 0 0; padding-right: 16px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--plate-muted) transparent; }
 .tpanel > :first-child { border-top: 0; }
-.tpanel .empty { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--plate-fg2); }
-.tpanel .empty .ic { font-size: 15px; }
+.tpanel .empty, .limits .empty { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--plate-fg2); }
+.tpanel .empty .ic, .limits .empty .ic { font-size: 15px; }
 .tools .chip { font-size: 12px; font-weight: 600; letter-spacing: -.02em; color: var(--plate-fg2); }
 .tools .chip .ic { font-size: 16px; }
 .tools .need .chip, .tools .need .conn { color: var(--plate-fg); }
-.prs { flex: none; }
-.prs .tpanel { max-height: 327px; }
-.claude .tpanel { max-height: 532px; }
-.limits { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 20px; padding-bottom: 20px; border-bottom: 1px solid var(--plate-rule); }
+.prs .tpanel { max-height: 491px; }
+.claude { flex: none; }
+.limits { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 18px 0 8px; }
+.limits .empty { grid-column: 1 / -1; padding: 0; }
 .limits p { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--plate-fg2); }
 .limits b { font-weight: 600; color: var(--plate-fg); }
 .limits small { font-size: 12px; color: var(--plate-fg2); }

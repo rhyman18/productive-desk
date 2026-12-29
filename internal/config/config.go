@@ -45,17 +45,13 @@ type Config struct {
 	FocusOffShortcut string    `json:"focusOffShortcut"`
 	CalendarID       string    `json:"calendarId"`
 	HolidayCalendar  string    `json:"holidayCalendarId"`
-	ClaudeProject    string    `json:"claudeProject"`
 	Folders          []Folder  `json:"folders"`
 	Apps             []App     `json:"apps"`
 	Services         []Service `json:"services"`
 	DockerSocket     string    `json:"dockerSocket"`
 }
 
-var (
-	idPattern            = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
-	claudeProjectPattern = regexp.MustCompile(`^(chan_[A-Za-z0-9]{1,100})?$`)
-)
+var idPattern = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
 
 func Dir() (string, error) {
 	if d := os.Getenv("DESK_HOME"); d != "" {
@@ -178,9 +174,6 @@ func (c Config) Validate() error {
 	}
 	if c.CalendarID == "" {
 		return fmt.Errorf("calendarId is required")
-	}
-	if !claudeProjectPattern.MatchString(c.ClaudeProject) {
-		return fmt.Errorf("claudeProject must be the chan_... part of the project's claude.ai address, or empty")
 	}
 
 	seen := map[string]bool{}

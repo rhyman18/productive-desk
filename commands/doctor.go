@@ -102,13 +102,13 @@ func (*Doctor) Run(ctx context.Context, c *console.Console) error {
 	}
 	switch st, err := s.Claude.Read(); {
 	case err != nil:
-		bad("claude data", err.Error())
-	case st.LimitsAt == nil || st.TasksAt == nil:
-		bad("claude data", "not complete yet (see Claude in README.md)")
+		bad("claude limits", err.Error())
+	case st.LimitsAt == nil:
+		bad("claude limits", "no data yet (see Claude in README.md)")
 	case st.Stale:
-		bad("claude data", "stale, check the scheduled task in the Claude app")
+		bad("claude limits", "stale, check the scheduled task in the Claude app")
 	default:
-		ok("claude data", fmt.Sprintf("%d limits, %d tasks", len(st.Limits), len(st.Tasks)))
+		ok("claude limits", "updated "+st.LimitsAt.Format("15:04"))
 	}
 	if shortcuts, err := s.Mac.Shortcuts(ctx); err != nil {
 		bad("shortcuts", err.Error())

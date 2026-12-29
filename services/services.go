@@ -72,7 +72,7 @@ func New(env *config.Env, app *laravel.App) Services {
 	s.Network = system.NewNetwork(run, log)
 	s.Ports = system.NewPorts(run, s.Cfg.Services, s.Cfg.DockerSocket, log)
 	s.Bitbucket = bitbucket.New(filepath.Join(s.Dir, "bitbucket.json"), s.Mac, time.Now, log)
-	s.Claude = claude.New(s.Dir, s.Cfg.ClaudeProject, s.Mac, time.Now, log)
+	s.Claude = claude.New(s.Dir, time.Now)
 	s.Dashboard = &dashboard.Service{
 		Pomodoro:  s.Pomodoro,
 		Apps:      s.Apps,

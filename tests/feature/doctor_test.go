@@ -45,6 +45,6 @@ func TestDoctorReportsShortcutsListFailureOnce(t *testing.T) {
 	res.AssertOutputContains("ok       database               migrated")
 	res.AssertOutputContains("MISSING  google token           run `make auth`")
 	res.AssertOutputContains("MISSING  bitbucket")
-	res.AssertOutputContains("MISSING  claude data            not complete yet")
+	res.AssertOutputContains("MISSING  claude limits          no data yet")
 	res.AssertOutputContains("not running on http://127.0.0.1:" + port + "/up")
 }

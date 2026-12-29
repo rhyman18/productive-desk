@@ -41,7 +41,7 @@ func newService(log *slog.Logger, b broken) *Service {
 		Bluetooth: system.NewBluetooth(nil, "", log),
 		Network:   system.NewNetwork(nil, log),
 		Bitbucket: bitbucket.New("", nil, time.Now, log),
-		Claude:    claude.New("", "", nil, time.Now, log),
+		Claude:    claude.New("", time.Now),
 		Log:       log,
 		Now:       func() time.Time { return time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC) },
 	}
