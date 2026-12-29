@@ -6,6 +6,8 @@ import { updateToday } from './js/today.js';
 import './js/history.js';
 import { updateBluetooth, updateNetwork } from './js/connections.js';
 import { updateServices } from './js/tools.js';
+import { updatePullRequests } from './js/pullrequests.js';
+import { updateClaude } from './js/claude.js';
 import { loadScratch } from './js/scratch.js';
 
 async function refreshState() {
@@ -21,6 +23,8 @@ async function refreshState() {
     updateBluetooth(s.bluetooth);
     updateNetwork(s.network);
     updateServices(s.services);
+    updatePullRequests(s.pullRequests);
+    updateClaude(s.claude);
     $('stage').classList.remove('offline');
   } catch (err) {
     console.error('[desk] state refresh failed', err);

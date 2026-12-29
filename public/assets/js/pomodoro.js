@@ -40,9 +40,6 @@ function renderPomodoro() {
   focusRunning = focus && running;
   const until = pomo.endsAt ? hhmm(new Date(pomo.endsAt)) : '';
   renderIfChanged('focus', { focusRunning, until }, () => {
-    $('focustext').textContent = focusRunning ? `Chat apps muted until ${until}` : 'Starts with a focus session';
-    $('focusstate').textContent = focusRunning ? 'On' : 'Off';
-    $('focusled').className = focusRunning ? 'led' : 'led off';
     const note = $('mutenote');
     note.hidden = !focusRunning;
     if (focusRunning) note.querySelector('span').textContent = `Chat apps muted until ${until}`;

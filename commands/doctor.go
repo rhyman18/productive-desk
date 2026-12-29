@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"go.laravel.com/console"
 	"go.laravel.com/model"
 
+	"app/internal/bitbucket"
 	"app/internal/system"
 	"app/models"
 	"app/services"
@@ -87,6 +89,26 @@ func (*Doctor) Run(ctx context.Context, c *console.Console) error {
 		bad("google token", "run `make auth` in ~/Work/Codebase/desk")
 	} else {
 		ok("google token", "stored in the database")
+	}
+	bitbucketPath := filepath.Join(s.Dir, "bitbucket.json")
+	if settings, err := bitbucket.LoadSettings(bitbucketPath); errors.Is(err, bitbucket.ErrNotConfigured) {
+		bad("bitbucket", bitbucketPath+" (see Bitbucket in README.md)")
+	} else if err != nil {
+		bad("bitbucket", err.Error())
+	} else if info, err := os.Stat(bitbucketPath); err != nil || info.Mode().Perm()&0o077 != 0 {
+		bad("bitbucket", "other users can read the token, run `chmod 600 "+bitbucketPath+"`")
+	} else {
+		ok("bitbucket", fmt.Sprintf("token set, watching %d repos for reviews", len(settings.Repos)))
+	}
+	switch st, err := s.Claude.Read(); {
+	case err != nil:
+		bad("claude data", err.Error())
+	case st.LimitsAt == nil || st.TasksAt == nil:
+		bad("claude data", "not complete yet (see Claude in README.md)")
+	case st.Stale:
+		bad("claude data", "stale, check the scheduled task in the Claude app")
+	default:
+		ok("claude data", fmt.Sprintf("%d limits, %d tasks", len(st.Limits), len(st.Tasks)))
 	}
 	if shortcuts, err := s.Mac.Shortcuts(ctx); err != nil {
 		bad("shortcuts", err.Error())

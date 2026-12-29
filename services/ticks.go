@@ -15,6 +15,7 @@ var Ticks = []laravel.Tick{
 	poll("bluetooth", 30*time.Second, func(ctx context.Context, s *Services) { s.Bluetooth.Refresh(ctx) }),
 	poll("network", 10*time.Second, func(ctx context.Context, s *Services) { s.Network.Refresh(ctx) }),
 	poll("ports", 10*time.Second, func(ctx context.Context, s *Services) { s.Ports.Refresh(ctx) }),
+	poll("pullrequests", 5*time.Minute, func(ctx context.Context, s *Services) { s.Bitbucket.Refresh(ctx) }),
 }
 
 // NOTE: the hooks tick also runs once on shutdown, after requests and the pomodoro tick have

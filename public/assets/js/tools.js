@@ -14,6 +14,12 @@ function serviceRows(services) {
 }
 
 export const updateServices = (services) => renderIfChanged('services', services ?? [], (list) => {
-  $('svccount').textContent = list.length ? `${list.filter((s) => s.up).length}/${list.length}` : '';
+  const down = list.filter((s) => !s.up).map((s) => s.name);
+  $('svccount').textContent = list.length ? `${list.length - down.length} of ${list.length} running` : 'None';
+  $('svcdown').textContent = down.length ? `${down.join(', ')} stopped` : list.length ? 'All running' : '';
+  $('svcled').className = list.length && !down.length ? 'led' : 'led off';
   $('toolpanel').replaceChildren(...serviceRows(list));
 });
+
+$('svcopen').addEventListener('click', () => $('svcdlg').showModal());
+$('sdlgclose').addEventListener('click', () => $('svcdlg').close());
