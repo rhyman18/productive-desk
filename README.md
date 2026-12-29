@@ -26,7 +26,7 @@ Plash ──► http://127.0.0.1:7777 ──► deskd
 Butuh Go 1.27+, Xcode Command Line Tools (untuk `swiftc`), dan Plash.
 
 ```sh
-cd ~/Work/desk
+cd ~/Work/Codebase/desk
 make install      # test, build, migrasi database, pasang deskd + helper baterai Bluetooth, jalan otomatis saat login (launchd)
 make doctor       # cek app, folder, database, koneksi, Google, Shortcuts
 ```
