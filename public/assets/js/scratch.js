@@ -114,3 +114,5 @@ $('scratch').addEventListener('blur', saveScratch);
 $('scratch').addEventListener('focus', () => {
   if ($('scratch').value === scratchSaved) loadScratch();
 });
+$('notesopen').addEventListener('click', () => $('notesdlg').showModal());
+$('ndlgclose').addEventListener('click', () => $('notesdlg').close());

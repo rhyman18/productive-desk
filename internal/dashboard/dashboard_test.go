@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"app/internal/apps"
+	"app/internal/bitbucket"
+	"app/internal/claude"
 	"app/internal/pomodoro"
 	"app/internal/projects"
 	"app/internal/system"
@@ -38,6 +40,8 @@ func newService(log *slog.Logger, b broken) *Service {
 		Ports:     b,
 		Bluetooth: system.NewBluetooth(nil, "", log),
 		Network:   system.NewNetwork(nil, log),
+		Bitbucket: bitbucket.New("", nil, time.Now, log),
+		Claude:    claude.New("", "", nil, time.Now, log),
 		Log:       log,
 		Now:       func() time.Time { return time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC) },
 	}
@@ -63,7 +67,7 @@ func TestStateDegradesFailingSourcesToWarnings(t *testing.T) {
 	}
 	slices.Sort(keys)
 	// NOTE: the page reads these exact keys; changing the set breaks public/assets/app.js.
-	want := []string{"apps", "bluetooth", "folders", "network", "now", "pomodoro", "projects", "services", "today", "warnings"}
+	want := []string{"apps", "bluetooth", "claude", "folders", "network", "now", "pomodoro", "projects", "pullRequests", "services", "today", "warnings"}
 	if !slices.Equal(keys, want) {
 		t.Fatalf("keys = %q, want %q", keys, want)
 	}

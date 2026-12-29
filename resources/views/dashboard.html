@@ -37,51 +37,43 @@
         </div>
       </section>
 
-      <section class="plate tools hang" aria-label="Services">
-        <div class="notes-h"><span>Services</span><small id="svccount"></small></div>
-        <div class="tpanel" id="toolpanel"></div>
-      </section>
-
-      <section class="plate bt hang tone-light" aria-label="Connections">
-        <svg class="duck" viewBox="0 0 58 52" role="img" aria-label="Rubber duck debugging"><title>Explain the bug to the duck</title>
-          <path d="M8 34c0-8 9-13 20-12 2-9 9-14 17-12 7 2 10 9 7 15 3 1 5 5 3 9-3 9-15 14-28 14C14 48 8 42 8 34z" fill="#f7c948"/>
-          <path d="M52 21c3-1 6 0 6 2s-4 3-7 3z" fill="#f08a24"/>
-          <circle cx="45" cy="17" r="2.4" fill="#1c1b19"/>
-          <path d="M20 33c5 4 13 4 18 0" fill="none" stroke="#d9a520" stroke-width="2.4" stroke-linecap="round"/>
-        </svg>
-        <div class="dev"><span class="chip" id="netchip"><svg class="ic" aria-hidden="true"><use href="#i-wifi"/></svg></span><span class="nm"><span id="netname">Network</span><small id="nettext">Checking…</small></span><span class="conn"><i class="led off" id="netled"></i><span id="netstate"></span></span></div>
-        <div class="dev"><span class="chip"><svg class="ic" aria-hidden="true"><use href="#i-moon"/></svg></span><span class="nm">Focus<small id="focustext">Off</small></span><span class="conn"><i class="led off" id="focusled"></i><span id="focusstate">Off</span></span></div>
-        <div id="btlist"></div>
+      <section class="card hang" aria-label="Today">
+        <div class="card-h"><h2>Today</h2><span class="card-meta"><span class="sub" id="todaycount"></span><button class="pill" id="todaymore" hidden><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span id="todaymoren"></span></button><button class="linkbtn" id="todayhist" title="Lihat semua task yang sudah selesai" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-scroll-text"/></svg>History</button><button class="linkbtn" id="notesopen" title="Buka catatan" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-notebook-pen"/></svg>Notes</button><button class="edit" id="todayadd" aria-label="Tambah task"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button></span></div>
+        <div id="todolist"></div>
+        <div class="nextline" id="todaynext"></div>
       </section>
     </div>
 
     <div class="col fill">
-      <section class="timer" aria-label="Pomodoro">
+      <section class="plate timer hang" aria-label="Pomodoro">
         <div class="dial" id="dial">
           <div class="wedge"></div>
-          <div class="ticks"></div>
           <div class="face">
-            <div class="mode" id="pmode"></div>
             <div class="t tnum" id="ptime">--:--</div>
             <div class="m" id="ptotal"></div>
-            <div class="dots" id="pdots"><i></i><i></i><i></i><i></i></div>
           </div>
         </div>
-        <div class="plate controls hang">
+        <div class="controls">
+          <div class="timer-h"><div class="mode" id="pmode"></div><div class="dots" id="pdots"><i></i><i></i><i></i><i></i></div></div>
           <div class="seg" id="presets"></div>
-          <div class="btns">
-            <button class="primary" id="ptoggle"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span>Start</span></button>
-            <button id="pextend"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>10 min</button>
-            <button id="pskip"><svg class="ic" aria-hidden="true"><use href="#i-skip-forward"/></svg>Skip</button>
-            <button id="preset"><svg class="ic" aria-hidden="true"><use href="#i-rotate-ccw"/></svg>Reset</button>
-          </div>
+        <div class="btns">
+          <button class="primary" id="ptoggle"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span>Start</span></button>
+          <button id="pextend"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>10 min</button>
+          <button id="pskip"><svg class="ic" aria-hidden="true"><use href="#i-skip-forward"/></svg>Skip</button>
+          <button id="preset"><svg class="ic" aria-hidden="true"><use href="#i-rotate-ccw"/></svg>Reset</button>
+        </div>
         </div>
       </section>
 
-      <section class="card hang" aria-label="Today">
-        <div class="card-h"><h2>Today</h2><span class="card-meta"><span class="sub" id="todaycount"></span><button class="pill" id="todaymore" hidden><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span id="todaymoren"></span></button><button class="linkbtn" id="todayhist" title="Lihat semua task yang sudah selesai" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-scroll-text"/></svg>History</button><button class="edit" id="todayadd" aria-label="Tambah task"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button></span></div>
-        <div id="todolist"></div>
-        <div class="nextline" id="todaynext"></div>
+      <section class="plate tools prs hang tone-light" aria-label="Pull requests">
+        <div class="notes-h"><span>Pull requests</span><small class="tnum" id="prcount"></small></div>
+        <div class="tpanel" id="prlist"></div>
+      </section>
+
+      <section class="plate tools claude hang" aria-label="Claude">
+        <div class="notes-h"><span>Claude</span><small class="tnum" id="claudemeta"></small></div>
+        <div class="limits" id="limits" hidden></div>
+        <div class="tpanel" id="claudelist"></div>
       </section>
     </div>
 
@@ -98,9 +90,16 @@
         <ul class="recent" id="recent"></ul>
       </section>
 
-      <section class="plate notes hang tone-light" aria-label="Notes">
-        <div class="notes-h"><span>Notes</span><small id="scratchstate"></small></div>
-        <textarea id="scratch" spellcheck="false" maxlength="8000" placeholder="IP server, command, catatan kilat…" aria-label="Notes"></textarea>
+      <section class="plate bt hang tone-light" aria-label="Connections">
+        <svg class="duck" viewBox="0 0 58 52" role="img" aria-label="Rubber duck debugging"><title>Explain the bug to the duck</title>
+          <path d="M8 34c0-8 9-13 20-12 2-9 9-14 17-12 7 2 10 9 7 15 3 1 5 5 3 9-3 9-15 14-28 14C14 48 8 42 8 34z" fill="#f7c948"/>
+          <path d="M52 21c3-1 6 0 6 2s-4 3-7 3z" fill="#f08a24"/>
+          <circle cx="45" cy="17" r="2.4" fill="#1c1b19"/>
+          <path d="M20 33c5 4 13 4 18 0" fill="none" stroke="#d9a520" stroke-width="2.4" stroke-linecap="round"/>
+        </svg>
+        <div class="dev"><span class="chip" id="netchip"><svg class="ic" aria-hidden="true"><use href="#i-wifi"/></svg></span><span class="nm"><span id="netname">Network</span><small id="nettext">Checking…</small></span><span class="conn"><i class="led off" id="netled"></i><span id="netstate"></span></span></div>
+        <button class="dev svc" id="svcopen" title="Lihat semua service" aria-haspopup="dialog"><span class="chip"><svg class="ic" aria-hidden="true"><use href="#i-database"/></svg></span><span class="nm">Services<small id="svcdown"></small></span><span class="conn"><i class="led off" id="svcled"></i><span id="svccount"></span></span></button>
+        <div id="btlist"></div>
       </section>
     </div>
 
@@ -123,6 +122,18 @@
       <button class="linkbtn" id="hdlgnewer"><svg class="ic" aria-hidden="true"><use href="#i-chevron-left"/></svg>Newer</button>
       <span class="sub tnum" id="hdlgpage"></span>
       <button class="linkbtn" id="hdlgolder">Older<svg class="ic" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+    </div>
+  </dialog>
+  <dialog class="plate tone-light tdlg" id="notesdlg" closedby="any" aria-labelledby="ndlgtitle">
+    <div class="notes">
+      <div class="notes-h"><h2 id="ndlgtitle">Notes</h2><span class="card-meta"><small id="scratchstate"></small><button class="edit" id="ndlgclose" aria-label="Tutup"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></span></div>
+      <textarea id="scratch" spellcheck="false" maxlength="8000" placeholder="IP server, command, catatan kilat…" aria-labelledby="ndlgtitle" autofocus></textarea>
+    </div>
+  </dialog>
+  <dialog class="plate tone-light tdlg" id="svcdlg" closedby="any" aria-labelledby="sdlgtitle">
+    <div class="notes">
+      <div class="notes-h"><h2 id="sdlgtitle">Services</h2><button class="edit" id="sdlgclose" aria-label="Tutup"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="tpanel" id="toolpanel"></div>
     </div>
   </dialog>
   <div class="toast" id="toast" role="status" hidden></div>

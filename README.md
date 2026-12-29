@@ -1,6 +1,6 @@
 # ~/desk
 
-Dashboard desktop bergaya pegboard untuk Plash: kalender bulanan + Google Calendar, pomodoro, launcher app, project terbaru di `~/Work/Codebase`, task hari ini, catatan, status Bluetooth, dan koneksi jaringan (Ethernet/Wi-Fi).
+Dashboard desktop bergaya pegboard untuk Plash: kalender bulanan + Google Calendar, pomodoro, pull request Bitbucket, limit dan task Claude, launcher app, project terbaru di `~/Work/Codebase`, task hari ini, catatan, status Bluetooth, dan koneksi jaringan (Ethernet/Wi-Fi).
 
 Isinya satu daemon kecil, `deskd`, dibangun dengan [Laravel for Go](https://github.com/laravel/go) (`go.laravel.com` v0.3.0). Daemon ini jalan di `127.0.0.1:7777` dan menyajikan halaman dashboard-nya sendiri (HTML/CSS/JS biasa, tanpa build Node). Data fitur disimpan di SQLite (`~/.config/desk/desk.sqlite`); `config.json` tetap berupa file.
 
@@ -12,6 +12,8 @@ Plash ──► http://127.0.0.1:7777 ──► deskd
                                     ├─ internal/dashboard  merangkai /api/state dari semua service
                                     ├─ internal/pomodoro   timer di server (tetap jalan walau halaman reload)
                                     ├─ internal/calendar   Google Calendar API (OAuth2 + PKCE), cache 5 menit
+                                    ├─ internal/bitbucket  pull request milik sendiri dan yang menunggu review, dibaca tiap 5 menit
+                                    ├─ internal/claude     limit paket dan task Claude dari file yang ditulis app Claude
                                     ├─ internal/apps       launcher (allowlist dari config), deteksi app yang jalan
                                     ├─ internal/projects   scan ~/Work/Codebase, deteksi Android/Go/Tizen/JS
                                     ├─ internal/today      task hari ini + arsip task selesai
@@ -77,6 +79,40 @@ Kalau sebelumnya kamu login dengan izin baca saja, jalankan `make auth` sekali l
 
 Di dashboard (Browsing Mode aktif), klik tanggal mana pun untuk melihat acaranya; tombol **Today** kembali ke "Up next". Hari Minggu dan hari libur nasional (termasuk cuti bersama) berwarna merah, diambil dari kalender publik Google "Hari libur di Indonesia". Perayaan yang bukan hari libur (misalnya Malam Tahun Baru) ditandai titik abu-abu.
 
+## Bitbucket
+
+Kartu **Pull requests** menampilkan pull request kamu yang masih terbuka dan yang menunggu review kamu. Yang butuh tindakan ada di atas: perlu direview, pipeline gagal, konflik, atau ada permintaan perubahan. Klik satu baris untuk membukanya di browser.
+
+1. Buka https://id.atlassian.com/manage-profile/security/api-tokens → **Create API token with scopes** → pilih app **Bitbucket**.
+2. Pilih scope `read:user:bitbucket` dan `read:pullrequest:bitbucket`. Masa berlaku token paling lama 1 tahun.
+3. Simpan sebagai `~/.config/desk/bitbucket.json`, lalu batasi aksesnya:
+
+```json
+{
+  "email": "email akun Atlassian",
+  "token": "API token",
+  "workspace": "nama workspace di alamat bitbucket.org",
+  "repos": ["repo-satu", "repo-dua"]
+}
+```
+
+```sh
+chmod 600 ~/.config/desk/bitbucket.json
+```
+
+`repos` adalah repo yang dicek untuk pull request yang menunggu review kamu. Pull request milik sendiri selalu diambil dari seluruh workspace. File ini dibaca ulang setiap 5 menit, jadi tidak perlu restart. deskd hanya membaca dari Bitbucket, tapi scope `read:pullrequest:bitbucket` juga mengizinkan pemegang token menulis komentar, jadi jaga token ini seperti password.
+
+## Claude
+
+Kartu **Claude** menampilkan pemakaian limit paket (5 jam dan mingguan) dan task dari board project Claude. deskd tidak login ke Claude dan tidak membaca percakapan. Datanya berasal dari dua file di `~/.config/desk` yang ditulis scheduled task di app Claude setiap jam:
+
+| File | Isi |
+|---|---|
+| `claude-usage.json` | `{"five": {"percentUsed": 7, "resetsAt": "2026-01-01T05:00:00Z"}, "week": {"percentUsed": 6, "resetsAt": "2026-01-05T02:00:00Z"}}` |
+| `claude-board.json` | Salinan dokumen `board/state` dari board project |
+
+Scheduled task hanya jalan saat app Claude terbuka. Kalau data lebih tua dari 3 jam, kartu menampilkan ikon peringatan di samping jam update. Task yang selesai hilang dari kartu setelah 7 hari. Isi `claudeProject` di `config.json` supaya task bisa diklik.
+
 ## Focus mode saat pomodoro
 
 deskd menjalankan dua shortcut saat sesi fokus mulai dan selesai. Buat di app **Shortcuts**:
@@ -98,7 +134,7 @@ Task hari ini dan langkah **Next** disimpan di database. Semua diedit langsung d
 
 - Tombol daftar di ujung baris **Next** memindahkan isi Next menjadi task baru, lalu mengosongkan Next. Ini hanya terjadi kalau kamu klik.
 
-Saat hari berganti, task yang sudah dicentang dipindahkan ke arsip task selesai di bawah tanggalnya, jadi riwayatnya tetap ada. Task yang belum selesai dan Next tidak diubah. Ini terjadi otomatis pertama kali dashboard membaca daftar di hari yang baru. Tombol History membuka panel berisi arsip itu, dikelompokkan per tanggal dengan hari terbaru di atas, 3 hari per halaman. Di panel itu task bisa dicari, difilter dengan rentang tanggal (dari–sampai), diedit (klik teksnya), dan dihapus (tombol ×); status selesainya tidak bisa diubah.
+Saat hari berganti, task yang sudah dicentang dipindahkan ke arsip task selesai di bawah tanggalnya, jadi riwayatnya tetap ada. Task yang belum selesai dan Next tidak diubah. Ini terjadi otomatis pertama kali dashboard membaca daftar di hari yang baru. Tombol **Notes** membuka catatan cepat, yang tersimpan otomatis. Tombol History membuka panel berisi arsip itu, dikelompokkan per tanggal dengan hari terbaru di atas, 3 hari per halaman. Di panel itu task bisa dicari, difilter dengan rentang tanggal (dari–sampai), diedit (klik teksnya), dan dihapus (tombol ×); status selesainya tidak bisa diubah.
 
 Kalau daftar berubah dari tab lain di antara dua klik, dashboard menolak perubahan yang bentrok dan minta refresh. Ikon dipilih dari kata kunci (fix/bug, review/PR, deploy, test, ...).
 
@@ -116,8 +152,9 @@ Kalau daftar berubah dari tab lain di antara dua klik, dashboard menolak perubah
 | `focusOnShortcut`, `focusOffShortcut` | Nama shortcut Focus (kosongkan untuk mematikan) |
 | `calendarId` | Default `primary` |
 | `holidayCalendarId` | Default `id.indonesian#holiday@group.v.calendar.google.com`; kosongkan untuk mematikan hari libur |
-| `services` | Port service lokal yang selalu ditampilkan di kartu Services, juga saat mati (default MySQL 3306, PostgreSQL 5432, Redis 6379) |
-| `dockerSocket` | Socket Docker Engine; container yang jalan otomatis muncul di kartu Services (default `/var/run/docker.sock`, OrbStack dan Docker Desktop) |
+| `claudeProject` | Bagian `chan_...` dari alamat project di claude.ai, dipakai untuk membuka task Claude (default kosong) |
+| `services` | Port service lokal yang selalu ditampilkan di daftar Services, juga saat mati (default MySQL 3306, PostgreSQL 5432, Redis 6379) |
+| `dockerSocket` | Socket Docker Engine; container yang jalan otomatis muncul di daftar Services (default `/var/run/docker.sock`, OrbStack dan Docker Desktop) |
 
 Kalau path app berbeda (misalnya NetBird terpasang dengan nama lain), `make doctor` akan menandainya `MISSING`.
 
@@ -140,13 +177,17 @@ Kartu di pojok kanan bawah menunjukkan Mac tersambung lewat **Ethernet** atau **
 | Lampu merah, "Tanpa internet" | Tersambung ke jaringan lokal, tapi internet tidak terjangkau |
 | Lampu merah, "Offline" | Tidak ada Ethernet atau Wi-Fi yang aktif |
 
+Baris **Services** di kartu yang sama merangkum berapa service lokal yang jalan. Klik untuk melihat daftarnya dan menyalin alamatnya.
+
 ## Keamanan
 
 - Hanya listen di `127.0.0.1`. Header `Host` dicek untuk mencegah DNS rebinding.
 - Database `~/.config/desk/desk.sqlite` (chmod 600) berisi token Google; jangan dibagikan.
+- `~/.config/desk/bitbucket.json` berisi token Bitbucket; harus chmod 600 (`make doctor` mengeceknya) dan tidak pernah dikirim ke halaman.
+- `claude-usage.json` dan `claude-board.json` berisi judul task Claude; keduanya hanya ada di `~/.config/desk`, bukan di repo.
 - Semua `/api/*` butuh token acak (`~/.config/desk/token`, chmod 600) yang hanya bisa dibaca oleh halaman dari deskd sendiri.
 - POST ditolak kalau `Origin`/`Sec-Fetch-Site` bukan dari deskd.
-- Launcher hanya membuka app/folder yang ada di config dan project yang benar-benar ada di `projectsRoot` (tidak menerima path bebas).
+- Launcher hanya membuka app/folder yang ada di config dan project yang benar-benar ada di `projectsRoot`, plus pull request dan task yang sedang tampil di kartu (tidak menerima path bebas).
 - CSP ketat: tanpa inline script/style, tanpa resource eksternal.
 
 ## Development
