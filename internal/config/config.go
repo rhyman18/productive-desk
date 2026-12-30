@@ -87,7 +87,7 @@ func Default() Config {
 		Apps: []App{
 			{ID: "terminal", Name: "Terminal", Path: "/System/Applications/Utilities/Terminal.app", Icon: "terminal", Group: "dev"},
 			{ID: "vscode", Name: "VS Code", Path: "/Applications/Visual Studio Code.app", Icon: "code-xml", Group: "dev"},
-			{ID: "android-studio", Name: "Android Studio", Path: "/Applications/Android Studio.app", Icon: "smartphone", Group: "dev"},
+			{ID: "intellij-idea", Name: "IntelliJ IDEA", Path: "~/Applications/IntelliJ IDEA.app", Icon: "braces", Group: "dev"},
 			{ID: "claude", Name: "Claude", Path: "/Applications/Claude.app", Icon: "sparkles", Group: "dev"},
 			{ID: "chrome", Name: "Chrome", Path: "/Applications/Google Chrome.app", Icon: "globe", Group: "web"},
 			{ID: "netbird", Name: "NetBird", Path: "/Applications/NetBird.app", Icon: "waypoints", Group: "web"},
